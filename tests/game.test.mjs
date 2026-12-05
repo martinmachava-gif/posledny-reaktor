@@ -8,7 +8,7 @@ import {
 } from '../js/sim/game.js';
 import { planWave, buildSchedule } from '../js/sim/waves.js';
 import {
-  starsFor, callEarlyBonus, strikeDamage, strikeChargeTime, waveIncome, killReward, waveBonus,
+  starsFor, callEarlyBonus, strikeDamage, strikeChargeTime, waveIncome, killReward, waveBonus, sellValue,
 } from '../js/sim/modifiers.js';
 import { ENEMIES } from '../js/data/enemies.js';
 import { TOWERS } from '../js/data/towers.js';
@@ -63,6 +63,46 @@ test('vylepšenie stojí 75 % a 125 %, predaj vráti 70 %; veža mimo levelu sa 
   // na trasu ani na skalu sa stavať nedá
   const r = l1._m.routes[0];
   assert.equal(applyAction(l1, { type: 'build', tower: 'gun', cx: r.xs[3] - 0.5, cy: r.ys[3] - 0.5 }).ok, false);
+});
+
+test('poistka proti omylu: do 5 s herného času vrátenie za plnú cenu, po vylepšení alebo neskôr 70 %', () => {
+  const s = createGame(1);
+  s.credits = 1000;
+  const [c1, c2, c3] = s._m.buildCells;
+  // pred prvou vlnou herný čas stojí – vrátiť sa dá
+  const a = applyAction(s, { type: 'build', tower: 'gun', cx: c1.cx, cy: c1.cy }).id;
+  const c0 = s.credits;
+  const r = applyAction(s, { type: 'sell', id: a });
+  assert.equal(r.refund, true);
+  assert.equal(s.credits - c0, TOWERS.gun.cost, 'plná cena');
+  // počas vlny: 4,9 s po postavení ešte plná cena, po 5 s už 70 %
+  s.integrity = 1e9;
+  applyAction(s, { type: 'callWave' });
+  const b = applyAction(s, { type: 'build', tower: 'gun', cx: c1.cx, cy: c1.cy }).id;
+  sec(s, 4.9);
+  assert.equal(sellValue(towerById(s, b), s), TOWERS.gun.cost);
+  sec(s, 0.2);
+  assert.equal(sellValue(towerById(s, b), s), Math.floor(TOWERS.gun.cost * 0.7));
+  const c4 = s.credits;
+  assert.equal(applyAction(s, { type: 'sell', id: b }).refund, false);
+  assert.equal(s.credits - c4, Math.floor(TOWERS.gun.cost * 0.7));
+  // vylepšená veža sa za plnú cenu nevracia ani hneď
+  const d = applyAction(s, { type: 'build', tower: 'gun', cx: c2.cx, cy: c2.cy }).id;
+  applyAction(s, { type: 'upgrade', id: d });
+  const spent = towerById(s, d).spent;
+  const c5 = s.credits;
+  applyAction(s, { type: 'sell', id: d });
+  assert.equal(s.credits - c5, Math.floor(spent * 0.7));
+  // uloženie a načítanie zachová čas postavenia; stará uložená hra bez neho funguje (bez vrátenia)
+  const e = applyAction(s, { type: 'build', tower: 'gun', cx: c3.cx, cy: c3.cy }).id;
+  const back = deserialize(serialize(s));
+  assert.equal(sellValue(towerById(back, e), back), TOWERS.gun.cost);
+  const old = JSON.parse(serialize(s));
+  for (const t of old.towers) delete t.builtAt;
+  const loaded = deserialize(JSON.stringify(old));
+  assert.equal(sellValue(towerById(loaded, e), loaded), Math.floor(TOWERS.gun.cost * 0.7));
+  sec(loaded, 1);
+  assert.equal(applyAction(loaded, { type: 'sell', id: e }).ok, true);
 });
 
 test('plošina dáva +dosah; ložisko dáva kredity po každej vlne', () => {

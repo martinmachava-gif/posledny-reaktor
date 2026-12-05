@@ -1,8 +1,8 @@
-// HTML rozhranie: horná lišta, riadok vlny, zásahy, karty veží, stavba, karta veže, mierenie, rady, oznamy,
-// výber levelu, karta levelu, koncová obrazovka, pomocník, menu.
+// HTML rozhranie: horná lišta, riadok vlny, zásahy, karty veží, mierenie, rady, oznamy, výber levelu,
+// karta levelu, koncová obrazovka, pomocník, menu. Stavba a veža majú kruhovú ponuku pri mieste (ringmenu.js).
 
 import { T } from '../data/texts.js';
-import { TOWERS, TOWER_ORDER, TARGETING, ENERGY_COLORS, TOWER_LEVELS } from '../data/towers.js';
+import { TOWERS, TOWER_ORDER, ENERGY_COLORS, TOWER_LEVELS } from '../data/towers.js';
 import { REACTIONS, REACTION_ORDER, STATUS_ORDER } from '../data/reactions.js';
 import { ENEMY_ORDER, BOSS_ORDER } from '../data/enemies.js';
 import { STRIKES, STRIKE_ORDER } from '../data/strikes.js';
@@ -11,9 +11,9 @@ import { LEVELS, levelById } from '../data/levels.js';
 import { summarizePlan } from '../sim/waves.js';
 import { gateOpenAt } from '../sim/map.js';
 import {
-  towerCost, upgradeCost, sellValue, callEarlyBonus, strikeDamage, strikeStrength, shownCredits,
+  towerCost, callEarlyBonus, strikeDamage, strikeStrength, shownCredits,
 } from '../sim/modifiers.js';
-import { towerById, nextPlan, strikeReady, strikeProgress, levelOf } from '../sim/game.js';
+import { nextPlan, strikeReady, strikeProgress, levelOf } from '../sim/game.js';
 import { paintTowerIcon, paintEnemyIcon } from '../render/icons.js';
 import { paintMapPreview } from '../render/mapdraw.js';
 import { towerColor } from '../render/art.js';
@@ -59,7 +59,6 @@ export function createHud(app) {
   const strikebar = $('strikebar');
   const towerbar = $('towerbar');
   const stageTop = $('stage-top');
-  const stageBottom = $('stage-bottom');
   const screens = $('screens');
   document.title = T.title;
 
@@ -76,13 +75,17 @@ export function createHud(app) {
   stWave.append(el('span', 'ico ico-wave'), el('span', 'lbl', T.wave));
   const vWave = el('span', 'val');
   stWave.append(vWave);
-  const bSpeed = button('×1', 'icon', () => app.cycleSpeed());
-  bSpeed.title = T.speed;
+  const bSpeed = button('', 'icon speed', () => app.cycleSpeed());
+  const vSpeed = el('span', null, '×1');
+  bSpeed.append(vSpeed, el('span', 'key', 'R'));
+  bSpeed.title = T.speed + ' (R)';
   bSpeed.setAttribute('aria-label', T.speed);
   const bPause = button('', 'icon', () => app.togglePause());
   const iPause = el('span', 'i-pause');
   bPause.append(iPause);
   bPause.setAttribute('aria-label', T.pause);
+  bPause.title = T.pause + ' (P)';
+  bPause.append(el('span', 'key', 'P'));
   const bHelp = button('?', 'icon', () => openHelp());
   bHelp.setAttribute('aria-label', T.help);
   const bMenu = button('≡', 'icon', () => openMenu());
@@ -117,6 +120,8 @@ export function createHud(app) {
       c.append(cv, info, el('span', 'key', String(i + 1)));
       c.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        // bez fokusu, aby Enter/medzerník neprepínali kartu
+        if (c.blur) c.blur();
         app.selectTowerType(type);
       });
       towerbar.append(c);
@@ -169,12 +174,8 @@ export function createHud(app) {
   const pausedLabel = el('div', 'paused-label hidden', T.paused);
   stageTop.append(tipBox, toastBox, pausedLabel);
 
-  // nad mapou nič nepláva: „Vycentrovať mapu“ je v menu
-  const actionPanel = el('div', 'panel hidden');
-  stageBottom.append(actionPanel);
-
   // panely nesmú posúvať mapu
-  for (const p of [actionPanel, tipBox, wavebar, $('controls')]) {
+  for (const p of [tipBox, wavebar, $('controls')]) {
     p.addEventListener('pointerdown', (e) => e.stopPropagation());
   }
 
@@ -234,12 +235,21 @@ export function createHud(app) {
 
   // Prvky sa stavajú len pri zmene vlny alebo fázy; odpočet a bonus sa menia v existujúcich prvkoch,
   // aby sa tlačidlo „Privolať“ nevymieňalo pod prstom.
-  const wv = { b: null, span: null, btn: null, kind: '', text: '', sub: '', btnText: '', dis: null };
+  const wv = { b: null, span: null, btn: null, btnLbl: null, kind: '', text: '', sub: '', btnText: '', dis: null };
+
+  // Tlačidlo vlny: text + značka klávesy (Enter / medzerník) na počítači
+  function waveButton(cls) {
+    const b = button('', cls + ' wbtn', () => app.callWave());
+    wv.btnLbl = el('span');
+    b.append(wv.btnLbl, el('span', 'key', '↵'));
+    b.title = T.keyWave;
+    return b;
+  }
 
   function setWaveTexts(b, sub, btnText, disabled) {
     if (wv.text !== b) { wv.text = b; wv.b.textContent = b; }
     if (wv.sub !== sub) { wv.sub = sub; wv.span.textContent = sub; }
-    if (wv.btn && wv.btnText !== btnText) { wv.btnText = btnText; wv.btn.textContent = btnText; }
+    if (wv.btn && wv.btnText !== btnText) { wv.btnText = btnText; wv.btnLbl.textContent = btnText; }
     if (wv.btn && wv.dis !== disabled) {
       wv.dis = disabled;
       wv.btn.disabled = disabled;
@@ -261,7 +271,9 @@ export function createHud(app) {
         wavebar.textContent = '';
         const status = el('div', 'wave-status grow');
         status.append(el('b', null, T.strikes[app.view.aim].name), el('span', 'wrap', T.aimHint));
-        wavebar.append(status, button(T.cancel, '', () => app.cancel()));
+        const bc = button(T.cancel, 'wbtn', () => app.cancel());
+        bc.append(el('span', 'key', 'Esc'));
+        wavebar.append(status, bc);
       }
       return;
     }
@@ -280,13 +292,13 @@ export function createHud(app) {
       status.append(wv.b, wv.span);
       const plan = nextPlan(state);
       if (kind === 'ready') {
-        wv.btn = button('', 'primary', () => app.callWave());
+        wv.btn = waveButton('primary');
         wavebar.append(status, chipsFor(plan, map, 1), wv.btn);
       } else if (kind === 'last') {
         wavebar.append(status, el('div', 'wave-chips'));
       } else {
         if (map.gates.some((g) => g.open === state.wave + 1)) status.classList.add('warn');
-        wv.btn = button('', '', () => app.callWave());
+        wv.btn = waveButton('');
         wavebar.append(status, chipsFor(plan, map, state.wave + 1), wv.btn);
       }
     }
@@ -306,104 +318,6 @@ export function createHud(app) {
       const bonus = counting ? callEarlyBonus(state) : GAME.waveCountdown * GAME.callEarlyPerSecond;
       setWaveTexts(b, sub, T.callEarly(bonus), !counting);
     }
-  }
-
-  // ---------------------------------------------------------------- spodný panel na ploche
-  let actionSig = '';
-
-  function renderActionPanel(state) {
-    const v = app.view;
-    let sig = 'none';
-    let kind = null;
-    if (v.aim) {
-      // mierenie: nápoveda je v riadku vlny, plocha mapy ostáva voľná
-    } else if (v.buildType && v.preview) {
-      // bez vybraného miesta sa panel neukazuje, aby nezakrýval stavebné miesta (karta veže svieti)
-      kind = 'build';
-      const p = v.preview;
-      sig = `b:${v.buildType}:${p ? p.cx + ',' + p.cy + ':' + p.ok : '-'}:${state.credits >= towerCost(state, v.buildType)}`;
-    } else if (v.selectedTower !== null) {
-      const t = towerById(state, v.selectedTower);
-      if (t) {
-        kind = 'tower';
-        const uc = upgradeCost(state, t);
-        sig = `t:${t.id}:${t.level}:${t.targeting}:${uc !== null && state.credits >= uc}:${t.disabled > 0}`;
-      }
-    }
-    if (sig === actionSig) return;
-    actionSig = sig;
-    actionPanel.textContent = '';
-    if (!kind) {
-      actionPanel.classList.add('hidden');
-      return;
-    }
-    actionPanel.classList.remove('hidden');
-    if (kind === 'build') renderBuild(state);
-    else renderTower(state);
-  }
-
-  function renderBuild(state) {
-    const v = app.view;
-    const type = v.buildType;
-    const cost = towerCost(state, type);
-    const row = el('div', 'row');
-    const cv = el('canvas');
-    paintTowerIcon(cv, type, 34);
-    const info = el('div', 'grow');
-    info.append(el('div', 'wave-title', `${T.towers[type].name} · ${cost}`));
-    const p = v.preview;
-    let hint = state.credits < cost ? T.noCredits : p ? T.towers[type].desc : T.pickCell;
-    if (p && p.platform && state.credits >= cost) hint = T.onPlatform;
-    if (p && p.ore && state.credits >= cost) hint = T.onOre(GAME.oreIncome);
-    info.append(el('div', 'muted', hint));
-    row.append(cv, info);
-    actionPanel.append(row);
-    const btns = el('div', 'row end');
-    btns.style.marginTop = '8px';
-    const bBuild = button(T.build, 'primary', () => app.confirmBuild());
-    bBuild.disabled = !(p && p.ok);
-    btns.append(button(T.cancel, '', () => app.cancel()), bBuild);
-    actionPanel.append(btns);
-  }
-
-  function renderTower(state) {
-    const t = towerById(state, app.view.selectedTower);
-    const def = TOWERS[t.type];
-    const s = t._s;
-    const row = el('div', 'row');
-    const cv = el('canvas');
-    paintTowerIcon(cv, t.type, 34);
-    const info = el('div', 'grow');
-    info.append(el('div', 'wave-title', `${T.towers[t.type].name} · ${T.level(t.level)}`));
-    info.append(el('div', 'muted', t.disabled > 0 ? T.disabled : t._ore ? T.onOre(GAME.oreIncome) : T.towers[t.type].desc));
-    row.append(cv, info, button('×', 'icon', () => app.cancel()));
-    actionPanel.append(row);
-    const stats = el('div', 'stats');
-    const add = (k, val) => stats.append(el('span', 'k', k), el('span', null, val));
-    if (t.type === 'amp') {
-      add(T.statRate, `+${Math.round(s.rateBonus * 100)} %`);
-      add(T.statRange, T.cells(fmt(s.range)));
-    } else {
-      add(T.statDamage, fmt(s.damage));
-      add(T.statRange, T.cells(fmt(s.range)) + (s.minRange ? T.minRange(fmt(s.minRange)) : ''));
-      add(T.statInterval, T.sec(fmt(s.interval)));
-      if (def.status || def.transfer) add(T.statStrength, fmt(s.strength));
-    }
-    actionPanel.append(stats);
-    if (t.type !== 'amp') {
-      actionPanel.append(el('div', 'muted', T.targeting));
-      const seg = el('div', 'seg');
-      for (const m of TARGETING) {
-        seg.append(button(T.targetModes[m], 'small' + (t.targeting === m ? ' on' : ''), () => app.setTargeting(t.id, m)));
-      }
-      actionPanel.append(seg);
-    }
-    const btns = el('div', 'row end');
-    const uc = upgradeCost(state, t);
-    const bUp = button(uc === null ? T.maxLevel : `${T.upgrade} · ${uc}`, 'primary', () => app.upgradeSelected());
-    bUp.disabled = uc === null || state.credits < uc;
-    btns.append(button(`${T.sell} · +${sellValue(t)}`, 'danger', () => app.sellSelected()), bUp);
-    actionPanel.append(btns);
   }
 
   // ---------------------------------------------------------------- aktualizácia každú snímku
@@ -432,7 +346,7 @@ export function createHud(app) {
     }
     if (last.speed !== app.speed) {
       last.speed = app.speed;
-      bSpeed.textContent = '×' + app.speed;
+      vSpeed.textContent = '×' + app.speed;
     }
     const paused = app.paused;
     if (last.paused !== paused) {
@@ -467,7 +381,6 @@ export function createHud(app) {
         b.el.classList.toggle('aim', app.view.aim === kind);
       }
     }
-    renderActionPanel(state);
     renderWaveBar(state);
     const tip = app.currentTip;
     if (tip) {
@@ -477,7 +390,6 @@ export function createHud(app) {
   }
 
   function invalidate() {
-    actionSig = '';
     waveSig = '';
     for (const k of Object.keys(last)) last[k] = null;
     for (const type of levelTypes) towerCards[type].last = '';
@@ -864,22 +776,19 @@ export function createHud(app) {
   return {
     update, invalidate, toast, setupLevel, showLevels, openLevelCard, showGame, showEnd, openHelp, openMenu,
     confirm: confirmDialog,
-    // Koľko pixelov plátna zhora a zdola zakrývajú otvorené panely (rada, karta veže, stavba…)
+    // Koľko pixelov plátna zhora zakrýva rada (zdola už nič – stavba a veža majú ponuku pri mieste)
     occlusion() {
       const st = document.getElementById('stage').getBoundingClientRect();
-      let bottom = st.bottom;
-      if (!actionPanel.classList.contains('hidden')) bottom = Math.min(bottom, actionPanel.getBoundingClientRect().top);
+      const bottom = st.bottom;
       let top = st.top;
       if (!tipBox.classList.contains('hidden')) top = Math.max(top, tipBox.getBoundingClientRect().bottom);
       return { top: Math.max(0, top - st.top), bottom: Math.max(0, st.bottom - bottom) };
     },
     repaintIcons() {
       for (const type of levelTypes) paintTowerIcon(towerCards[type].cv, type, CARD_ICON);
-      actionSig = '';
       waveSig = '';
     },
     resetPanels() {
-      actionSig = '';
       waveSig = '';
     },
   };

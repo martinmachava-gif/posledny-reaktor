@@ -16,7 +16,7 @@ import { buildMap, cellKind, isBuildKind, cKey, CELL, MAP_W, MAP_H } from './map
 import { planWave, buildSchedule } from './waves.js';
 import { spawnEnemy, stepEnemies, stepTowers, stepProjectiles, pushEvent, resolveImpact } from './combat.js';
 import {
-  towerCost, upgradeCost, sellValue, computeTowerStats, waveBonus, oreIncome, callEarlyBonus,
+  towerCost, upgradeCost, sellValue, canRefund, computeTowerStats, waveBonus, oreIncome, callEarlyBonus,
   strikeChargeTime, startCredits, starsFor, killReward, addCredits,
 } from './modifiers.js';
 
@@ -186,7 +186,7 @@ function actBuild(state, a) {
   if (state.credits < cost) return fail('málo kreditov');
   state.credits -= cost;
   const t = {
-    id: state.nextId++, type: a.tower, cx: a.cx, cy: a.cy, level: 1, spent: cost,
+    id: state.nextId++, type: a.tower, cx: a.cx, cy: a.cy, level: 1, spent: cost, builtAt: state.time,
     targeting: a.tower === 'rocket' ? 'strongest' : 'first',
     cd: 0, angle: -Math.PI / 2, disabled: 0, flash: 0, ax: a.cx + 0.5, ay: a.cy + 0.5, chainN: 0,
   };
@@ -213,10 +213,12 @@ function actSell(state, a) {
   const idx = state.towers.findIndex((t) => t.id === a.id);
   if (idx < 0) return fail('veža neexistuje');
   const t = state.towers[idx];
-  state.credits += sellValue(t);
+  const refund = canRefund(state, t);
+  const value = sellValue(t, state);
+  state.credits += value;
   state.towers.splice(idx, 1);
   refreshTowers(state);
-  return OK;
+  return { ok: true, value, refund };
 }
 
 function actTarget(state, a) {
@@ -407,6 +409,8 @@ export function deserialize(json) {
     if (!(t.level >= 1 && t.level <= TOWER_LEVELS.length) || !num(t.spent) || !num(t.id) || !TARGETING.includes(t.targeting)) {
       throw new Error('Zlá veža');
     }
+    // čas postavenia (poistka proti omylu) je nepovinný – staré uložené hry ho nemajú
+    if (t.builtAt !== undefined && !num(t.builtAt)) delete t.builtAt;
   }
   for (const e of s.enemies) {
     if (!e || !ENEMIES[e.type] || !num(e.hp) || !num(e.dist) || !Array.isArray(e.st) || e.st.length !== 4) throw new Error('Zlý stroj');

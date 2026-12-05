@@ -380,13 +380,32 @@ Texty v hre sú po slovensky.
   vlna x/n, rýchlosť, pauza, pomocník, menu. Dole dok s tromi riadkami: riadok vlny (odpočet, zloženie ďalšej vlny –
   ikony sa zalomia, nikdy nie sú orezané –, Privolať skôr), riadok zásahov (dve široké tlačidlá s nabíjaním) a
   riadok veží (všetkých 7 kompaktných kariet vidno naraz: ikona, krátky názov, cena).
-- **Počítač (na šírku):** panel veží a zásahov na pravom boku. Klávesy 1–7 veže, Q a W zásahy, medzerník
-  privolanie vlny, P pauza, +/− rýchlosť, Esc zrušenie.
-- **Stavanie:** ťuknutie na kartu → zvýraznia sa voľné stavebné miesta → ťuknutie na miesto ukáže náhľad s dosahom a
-  tlačidlá Postaviť / Zrušiť. Nič sa nepostaví jedným omylným ťuknutím.
-- **Veža:** ťuknutie na postavenú vežu otvorí kartu: úroveň, štatistiky, Vylepšiť, Predať, cieľ.
-- Spodné panely nesmú zakrývať to, čoho sa týkajú (kamera sa posunie len vtedy, keď treba). Posun a priblíženie
-  mapy ostávajú. Všetko sa zobrazuje ťuknutím, nič nezávisí od prejdenia myšou. Dotykové ciele najmenej 44 px.
+- **Počítač (na šírku):** panel veží a zásahov na pravom boku. Klávesy: 1–7 veže, U vylepšiť, T cieľ,
+  X predať alebo vrátiť (stlačiť dvakrát), Q a W zásahy, Enter alebo medzerník spustiť/privolať vlnu, P pauza,
+  R rýchlosť, Esc zrušiť. Klávesy sú v pomocníkovi a ako malé značky na kartách a tlačidlách bočného panela.
+- **Stavanie – ponuka priamo pri mieste (verzia 3).** Hráč sa sťažoval, že musí behať myšou medzi mapou, kartami
+  veží a potvrdením na opačnom konci obrazovky. Preto sa všetko deje pri mieste, kam sa stavia:
+  - Voľné stavebné miesta sú stále jemne zvýraznené, pod myšou výraznejšie.
+  - Ťuknutie alebo kliknutie na voľné miesto otvorí okolo neho **kruhovú ponuku** dostupných veží (ikona a cena;
+    na čo nie sú kredity, je stlmené). V strede alebo pri ponuke je malý štítok s názvom a cenou.
+  - **Myš:** prejdenie nad ikonu ukáže na mape dosah a v štítku názov; **jedno kliknutie postaví**, bez ďalšieho
+    potvrdenia. Klávesy 1–7 postavia vežu na miesto s otvorenou ponukou.
+  - **Dotyk:** prvé ťuknutie na ikonu ju vyberie (dosah na mape, názov a cena v štítku, ikona sa zmení na ✓),
+    **druhé ťuknutie na tú istú ikonu postaví**. Potvrdenie je teda presne tam, kde bol prst.
+  - Ťuknutie mimo, Esc alebo pravé tlačidlo ponuku zavrie; ťuknutie na iné miesto ju presunie.
+  - Ponuka sa vždy celá zmestí na plochu (pri okraji sa posunie dovnútra), nezakryje samotné miesto a drží sa
+    mapy pri posune a priblížení. Dotykové ciele najmenej 44 px.
+- **Poistka proti omylu:** vežu možno do 5 s herného času po postavení **vrátiť za plnú cenu** (ak nebola
+  vylepšená). V ponuke veže je vtedy „Vrátiť“ namiesto „Predať“.
+- **Opakovaná stavba (pôvodný spôsob ostáva):** karta v doku alebo klávesa 1–7 bez otvorenej ponuky vyberie typ,
+  ktorý ostane vybraný. Myš: dosah sa ukazuje pod kurzorom a kliknutie na miesto hneď postaví. Dotyk: prvé
+  ťuknutie na miesto ukáže náhľad s dosahom a ✓ pri mieste, druhé ťuknutie na to isté miesto alebo na ✓ postaví.
+  Zrušenie: Esc, pravé tlačidlo alebo opätovné ťuknutie na kartu.
+- **Veža:** ťuknutie na postavenú vežu ukáže jej dosah a kruhovú ponuku pri veži: **Vylepšiť** (cena; v štítku čo sa
+  zmení), **Cieľ** (prepína Prvý / Posledný / Najsilnejší / Najbližší), **Predať** (+hodnota; potvrdí sa druhým
+  ťuknutím na to isté tlačidlo) alebo Vrátiť. Štítok pri ponuke ukazuje názov, úroveň a hlavné čísla.
+- **Žiadny veľký spodný panel.** Stavba ani veža už neotvárajú panel, ktorý zakrýva mapu, takže mapa sa kvôli nim
+  neposúva. Posun a priblíženie mapy ostávajú. Na dotyku nič nezávisí od prejdenia myšou.
 - Hra sa sama pozastaví, keď záložka nie je viditeľná.
 - **Pomocník (?):** veže, zásahy, reakcie (neobjavené zakryté), obrana strojov, znaky mapy.
 - **Koniec levelu:** výhra (hviezdičky, štatistiky, Ďalší level / Znova / Výber levelu) alebo prehra (Znova / Výber levelu).

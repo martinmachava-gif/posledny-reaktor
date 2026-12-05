@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import {
   createCamera, fitRectIn, ensureVisible, rectInArea, clampCamera, FIT_MAX_ZOOM, MIN_ZOOM,
 } from '../js/render/camera.js';
-import { visibleArea, focusRect, MAP_FIT_PAD, mapFitRect } from '../js/ui/focus.js';
+import { visibleArea, MAP_FIT_PAD, mapFitRect } from '../js/ui/focus.js';
+import { ringLayout, ringMinRadius, placeLabel } from '../js/ui/ring.js';
 import { createGame, applyAction, towerById } from '../js/sim/game.js';
 import { mapBounds } from '../js/render/renderer.js';
 import { MAP_W, MAP_H, buildMap } from '../js/sim/map.js';
@@ -193,25 +194,98 @@ test('kamera sa nehýbe, keď je vybrané vidno; inak ho posunie nad panel', () 
   assert.ok(rectInArea(c2, -5, -5, 5, 5, area, 0));
 });
 
-test('veža pri dolnom okraji mapy sa dostane nad otvorenú kartu veže (všetky levely)', () => {
-  for (const L of LEVELS) {
-    const s = createGame(L.id);
-    s.credits = 10000;
-    const b = mapBounds();
-    const { cx, cy } = s._m.buildCells.reduce((a, c) => (c.cy > a.cy ? c : a));
-    const type = L.towers.includes('rocket') ? 'rocket' : 'gun';
-    const id = applyAction(s, { type: 'build', tower: type, cx, cy }).id;
-    const f = focusRect(s, { buildType: null, preview: null, selectedTower: id, aim: null });
-    assert.ok(f && f.minX < cx && f.maxY > cy + 1);
-    const c = cam(375, 560);
-    c.bounds = { minX: b.minX - 3, minY: b.minY - 3, maxX: b.maxX + 3, maxY: b.maxY + 3 };
-    apply(c, fitRectIn(c, b.minX, b.minY, b.maxX, b.maxY, visibleArea(375, 560, null), MAP_FIT_PAD));
-    const area = visibleArea(375, 560, { top: 0, bottom: 250 });
-    const t = ensureVisible(c, f.minX, f.minY, f.maxX, f.maxY, area, 10);
-    if (t) apply(c, t);
-    clampCamera(c);
-    assert.ok(rectInArea(c, cx, cy, cx + 1, cy + 1, area, 0), `level ${L.id}: veža nie je pod kartou`);
-    assert.equal(towerById(s, id).type, type);
+// Stredy buniek mapy na obrazovke pri úvodnom pohľade (plátno w × h)
+function cellCenters(w, h) {
+  const c = cam(w, h);
+  const area = visibleArea(w, h, null);
+  const b = mapFitRect(mapBounds(), area);
+  apply(c, fitRectIn(c, b.minX, b.minY, b.maxX, b.maxY, area, MAP_FIT_PAD));
+  return { c, at: (cx, cy) => [(cx + 0.5 - c.x) * c.zoom + w / 2, (cy + 0.5 - c.y) * c.zoom + h / 2] };
+}
+
+test('kruhová ponuka: celá na ploche, nezakryje miesto, ciele ≥ 44 px od seba – každé miesto každého levelu', () => {
+  const size = cssPx('.rbtn', 'width');
+  assert.ok(size >= 44 && cssPx('.rbtn', 'height') >= 44, 'tlačidlo ponuky aspoň 44 px');
+  // mobil (plátno medzi lištou a dokom) a počítač (bez bočného panela)
+  for (const [w, h] of [[375, 560], [320, 400], [1280 - 232, 740]]) {
+    const { c, at } = cellCenters(w, h);
+    const area = { x0: 4, y0: 4, x1: w - 4, y1: h - 4 };
+    for (const L of LEVELS) {
+      const map = buildMap(L);
+      const nTowers = L.towers.length;
+      for (const cell of map.buildCells) {
+        const [sx, sy] = at(cell.cx, cell.cy);
+        for (const n of [nTowers, 3, 2, 1]) {
+          const lay = ringLayout({ cx: sx, cy: sy, cell: c.zoom, n, size, gap: 6, area, label: { w: 180, h: 48 } });
+          const where = `${w}×${h} level ${L.id} miesto ${cell.cx},${cell.cy} n=${n}`;
+          assert.equal(lay.items.length, n);
+          for (const p of lay.items) {
+            assert.ok(p.x - size / 2 >= area.x0 - 0.5 && p.x + size / 2 <= area.x1 + 0.5, where + ': mimo plochy x');
+            assert.ok(p.y - size / 2 >= area.y0 - 0.5 && p.y + size / 2 <= area.y1 + 0.5, where + ': mimo plochy y');
+            // tlačidlo nezakryje samotné miesto
+            const half = c.zoom / 2;
+            const nx = Math.max(sx - half, Math.min(sx + half, p.x));
+            const ny = Math.max(sy - half, Math.min(sy + half, p.y));
+            assert.ok(Math.hypot(p.x - nx, p.y - ny) >= size / 2, where + ': zakrýva miesto');
+          }
+          for (let i = 0; i < n; i++) {
+            for (let j = i + 1; j < n; j++) {
+              const d = Math.hypot(lay.items[i].x - lay.items[j].x, lay.items[i].y - lay.items[j].y);
+              assert.ok(d >= size + 5.9, where + ': tlačidlá sa prekrývajú');
+            }
+          }
+          // štítok sa zmestí na plochu
+          assert.ok(lay.label && lay.label.x >= area.x0 - 0.5 && lay.label.x + 180 <= area.x1 + 0.5, where + ': štítok');
+          assert.ok(lay.label.y >= area.y0 - 0.5 && lay.label.y + 48 <= area.y1 + 0.5, where + ': štítok');
+        }
+      }
+    }
+  }
+  assert.ok(ringMinRadius(40, 46) > 20 * Math.SQRT2 + 23);
+});
+
+test('tlačidlá ponuky sa po otvorení nepohnú: výber veže, ozbrojenie predaja, zmena štítka (všetky miesta, 3 plochy)', () => {
+  const size = cssPx('.rbtn', 'width');
+  // štítok pri ponuke: prázdny výber (1 riadok) → vybraná veža (3 riadky) → ozbrojený predaj, vylepšenie (4 riadky)
+  const labels = [null, { w: 80, h: 22 }, { w: 150, h: 40 }, { w: 230, h: 56 }, { w: 230, h: 74 }];
+  for (const [w, h] of [[375, 560], [320, 400], [1280 - 232, 740]]) {
+    const { c, at } = cellCenters(w, h);
+    const area = { x0: 4, y0: 4, x1: w - 4, y1: h - 4 };
+    for (const L of LEVELS) {
+      for (const cell of buildMap(L).buildCells) {
+        const [sx, sy] = at(cell.cx, cell.cy);
+        // ponuka miesta (veže levelu), ponuka veže (3 tlačidlá, zosilňovač 2), ✓ pri opakovanej stavbe
+        for (const n of new Set([L.towers.length, 3, 2, 1])) {
+          const where = `${w}×${h} level ${L.id} miesto ${cell.cx},${cell.cy} n=${n}`;
+          const base = ringLayout({ cx: sx, cy: sy, cell: c.zoom, n, size, gap: 6, area, label: null });
+          for (const lb of labels) {
+            const lay = ringLayout({ cx: sx, cy: sy, cell: c.zoom, n, size, gap: 6, area, label: lb });
+            assert.deepEqual(lay.items, base.items, where + ': tlačidlá sa pohli pri štítku ' + JSON.stringify(lb));
+            if (!lb) continue;
+            // štítok nájde miesto okolo pevných tlačidiel: na ploche, neprekrýva tlačidlá ani miesto
+            const p = placeLabel(base, lb);
+            assert.ok(p.x >= area.x0 - 0.5 && p.x + lb.w <= area.x1 + 0.5 && p.y >= area.y0 - 0.5 && p.y + lb.h <= area.y1 + 0.5, where + ': štítok mimo');
+            const hit = (x0, y0, x1, y1) => p.x < x1 && p.x + lb.w > x0 && p.y < y1 && p.y + lb.h > y0;
+            assert.ok(!hit(sx - c.zoom / 2, sy - c.zoom / 2, sx + c.zoom / 2, sy + c.zoom / 2), where + ': štítok zakrýva miesto');
+            for (const q of base.items) assert.ok(!hit(q.x - size / 2, q.y - size / 2, q.x + size / 2, q.y + size / 2), where + ': štítok zakrýva tlačidlo');
+          }
+        }
+      }
+    }
   }
 });
 
+test('kruhová ponuka v strede mapy ostane pri mieste (bez posunu, malý polomer)', () => {
+  const lay = ringLayout({ cx: 187, cy: 300, cell: 39, n: 7, size: 46, gap: 6, area: { x0: 4, y0: 4, x1: 371, y1: 556 }, label: { w: 160, h: 44 } });
+  assert.equal(lay.shifted, false);
+  assert.ok(lay.r < 80, `polomer ${lay.r}`);
+  const two = ringLayout({ cx: 187, cy: 300, cell: 39, n: 2, size: 46, gap: 6, area: { x0: 4, y0: 4, x1: 371, y1: 556 }, label: null });
+  assert.ok(two.items.every((p) => p.y < 300), 'dve veže sú nad miestom');
+});
+
+test('rada pre nového hráča a pomocník opisujú ponuku pri mieste (žiadne vzdialené potvrdenie)', () => {
+  assert.ok(!/tlačidl/i.test(T.tips.build), 'rada o stavbe nehovorí o tlačidle na potvrdenie');
+  assert.ok(/miesto/.test(T.tips.build));
+  const help = T.helpControlsText.join(' ');
+  for (const k of ['U ', 'T ', 'X ', 'Enter', 'Q a W', 'Esc', 'pravé tlačidlo', 'Vrátiť']) assert.ok(help.includes(k), 'pomocník: ' + k);
+});

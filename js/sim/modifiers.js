@@ -16,7 +16,21 @@ export function upgradeCost(state, tower) {
   return Math.round(TOWERS[tower.type].cost * TOWER_LEVELS[tower.level].costFactor * state.mods.towerCost);
 }
 
-export function sellValue(tower) {
+// Dá sa veža ešte vrátiť za plnú cenu? (do GAME.refundTime s herného času po postavení, nevylepšená).
+// Veža zo starej uloženej hry nemá čas postavenia – tá sa už vrátiť nedá.
+export function canRefund(state, tower) {
+  return !!state && tower.level === 1 && typeof tower.builtAt === 'number'
+    && state.time - tower.builtAt < GAME.refundTime - 1e-9;
+}
+
+// Koľko sekúnd herného času ešte zostáva na vrátenie (0 = už nie)
+export function refundLeft(state, tower) {
+  return canRefund(state, tower) ? GAME.refundTime - (state.time - tower.builtAt) : 0;
+}
+
+// Hodnota predaja: 70 % všetkého, čo veža stála; počas poistky proti omylu plná cena
+export function sellValue(tower, state = null) {
+  if (canRefund(state, tower)) return tower.spent;
   return Math.floor(tower.spent * SELL_REFUND);
 }
 

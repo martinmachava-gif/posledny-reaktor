@@ -1,4 +1,6 @@
-// Vstup: dotyk a myš na ploche (ťuknutie vs. ťahanie, pinch zoom, koliesko) a klávesnica.
+// Vstup: dotyk a myš na ploche (ťuknutie vs. ťahanie, pinch zoom, koliesko, prejdenie myšou, pravé tlačidlo)
+// a klávesnica. Ťuknutie hlási aj druh ukazovateľa ('mouse' | 'touch'), lebo myš stavia jedným kliknutím
+// a dotyk dvoma ťuknutiami.
 
 const TAP_SLOP_TOUCH = 10;
 const TAP_SLOP_MOUSE = 5;
@@ -28,7 +30,14 @@ export function attachInput(canvas, handlers) {
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button === 2) {
+      // pravé tlačidlo = zrušiť (ponuku, opakovanú stavbu, mierenie)
+      e.preventDefault();
+      if (handlers.onCancel) handlers.onCancel();
+      return;
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType !== 'mouse' && handlers.onHover) handlers.onHover(null);
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch { /* nič */ }
     const [x, y] = local(e);
@@ -47,7 +56,14 @@ export function attachInput(canvas, handlers) {
 
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
-    if (!p) return;
+    if (!p) {
+      // prejdenie myšou bez stlačenia: zvýraznenie miesta a náhľad pod kurzorom
+      if (e.pointerType === 'mouse' && handlers.onHover) {
+        const [x, y] = local(e);
+        handlers.onHover(x, y);
+      }
+      return;
+    }
     e.preventDefault();
     const [x, y] = local(e);
     const dx = x - p.x;
@@ -71,6 +87,10 @@ export function attachInput(canvas, handlers) {
       }
     }
     if (dragging) handlers.onPan(dx, dy);
+    else if (p.type === 'mouse' && handlers.onHover) handlers.onHover(x, y);
+  });
+  canvas.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && !pointers.has(e.pointerId) && handlers.onHover) handlers.onHover(null);
   });
 
   function end(e, cancelled) {
@@ -82,7 +102,7 @@ export function attachInput(canvas, handlers) {
       dragging = true;
     }
     if (pointers.size === 0) {
-      if (!cancelled && !dragging && !multi) handlers.onTap(p.x, p.y);
+      if (!cancelled && !dragging && !multi) handlers.onTap(p.x, p.y, p.type === 'mouse' ? 'mouse' : 'touch');
       dragging = false;
       multi = false;
     }
@@ -113,11 +133,21 @@ export function attachInput(canvas, handlers) {
     const dm = /^(?:Digit|Numpad)([1-9])$/.exec(code);
     if (dm || (!code && k >= '1' && k <= '9')) {
       if (handlers.onDigit(Number(dm ? dm[1] : k))) e.preventDefault();
-    } else if (k === ' ' || k === 'Spacebar') {
-      e.preventDefault();
-      handlers.onSpace();
+    } else if (k === ' ' || k === 'Spacebar' || k === 'Enter') {
+      // Enter a medzerník v hre spustia/privolajú vlnu; mimo hry (okná, výber levelu) ostanú tlačidlám
+      if (e.repeat) {
+        if (handlers.inGame && handlers.inGame()) e.preventDefault();
+      } else if (handlers.onSpace()) e.preventDefault();
+    } else if (code === 'KeyU' || code === 'KeyT' || code === 'KeyX' || (!code && /^[utxUTX]$/.test(k))) {
+      const c = code ? code.slice(3).toLowerCase() : k.toLowerCase();
+      const map = { u: 'up', t: 'target', x: 'sell' };
+      if (!e.repeat && handlers.onTowerKey && handlers.onTowerKey(map[c])) e.preventDefault();
     } else if (code === 'KeyQ' || code === 'KeyW' || (!code && (k === 'q' || k === 'Q' || k === 'w' || k === 'W'))) {
       if (handlers.onStrikeKey(code ? (code === 'KeyQ' ? 0 : 1) : (k.toLowerCase() === 'q' ? 0 : 1))) e.preventDefault();
+    } else if (code === 'KeyR' || (!code && (k === 'r' || k === 'R'))) {
+      // R = prepnúť rýchlosť ×1 → ×2 → ×3 → ×1 („+“ je na slovenskej klávesnici na klávese 1)
+      e.preventDefault();
+      if (!e.repeat) handlers.onSpeed(0);
     } else if (code === 'KeyP' || (!code && (k === 'p' || k === 'P'))) {
       e.preventDefault();
       handlers.onPause();

@@ -22,6 +22,9 @@ export const GAME = {
   killShare: 0.4,
   // Privolať skôr: kredity za každú ušetrenú sekundu odpočtu
   callEarlyPerSecond: 2,
+  // Poistka proti omylu: vežu možno do tohto času (s herného času) po postavení vrátiť za plnú cenu,
+  // ak nebola vylepšená
+  refundTime: 5,
   // Ložisko: kredity po každej vlne za vežu na ložisku
   oreIncome: 6,
   // Magnetické pole: o koľko sú stroje pomalšie

@@ -421,7 +421,7 @@ function strikeFx(r, kind, x, y) {
 
 // ---------------------------------------------------------------- kreslenie
 
-// view: { buildType, preview: {cx, cy, ok, platform}, selectedTower, aim }
+// view: { buildType, preview: {cx, cy, type, ok, platform, armed}, selectedTower, aim, menu, hover, rangeNext }
 export function draw(r, state, view, alpha, dt) {
   const { ctx, cam } = r;
   r.time += dt;
@@ -497,7 +497,7 @@ export function draw(r, state, view, alpha, dt) {
   // 4) zem: fľaky, kaluže, stavebné miesta, dosah
   drawDecals(ctx, r.fx);
   drawPuddles(r, ctx, state, t);
-  if (view.buildType) drawBuildCells(ctx, state, view, t, px);
+  if (!view.aim && !(state.phase === 'won' || state.phase === 'lost')) drawBuildCells(ctx, state, view, t, px);
   drawRanges(ctx, state, view, t, px);
 
   // 5) reaktor, veže, stroje
@@ -624,33 +624,63 @@ function drawGateLabels(ctx, state, cam, ox, oy, z) {
   }
 }
 
-// Voľné stavebné miesta pri vybranej veži jemne svietia
+function cellCorners(ctx, cx, cy, inset, a) {
+  const x0 = cx + inset;
+  const y0 = cy + inset;
+  const x1 = cx + 1 - inset;
+  const y1 = cy + 1 - inset;
+  ctx.moveTo(x0, y0 + a); ctx.lineTo(x0, y0); ctx.lineTo(x0 + a, y0);
+  ctx.moveTo(x1 - a, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + a);
+  ctx.moveTo(x1, y1 - a); ctx.lineTo(x1, y1); ctx.lineTo(x1 - a, y1);
+  ctx.moveTo(x0 + a, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - a);
+}
+
+// Voľné stavebné miesta: stále jemne zvýraznené rohmi, pri vybranej karte veže svietia v jej farbe,
+// miesto pod myšou a miesto s otvorenou ponukou výraznejšie
 function drawBuildCells(ctx, state, view, t, px) {
-  const col = TOWER_LIGHT[view.buildType] || towerColor(view.buildType);
+  const sel = view.buildType;
+  const col = sel ? (TOWER_LIGHT[sel] || towerColor(sel)) : '#4fe3ff';
   const p = 0.5 + 0.5 * Math.sin(t * 4);
-  lighter(ctx);
-  for (const c of state._m.buildCells) {
-    if (state._towerAt.has(cKey(c.cx, c.cy))) continue;
-    glow(ctx, c.cx + 0.5, c.cy + 0.5, 0.7, col, 0.25 + 0.2 * p, 0.5);
+  const occ = state._towerAt;
+  if (sel) {
+    lighter(ctx);
+    for (const c of state._m.buildCells) {
+      if (occ.has(cKey(c.cx, c.cy))) continue;
+      glow(ctx, c.cx + 0.5, c.cy + 0.5, 0.7, col, 0.25 + 0.2 * p, 0.5);
+    }
+    normal(ctx);
   }
-  normal(ctx);
   ctx.strokeStyle = col;
-  ctx.lineWidth = Math.max(2 * px, 0.04);
-  ctx.globalAlpha = 0.6 + 0.35 * p;
+  ctx.lineWidth = Math.max((sel ? 2 : 1.5) * px, 0.035);
+  ctx.globalAlpha = sel ? 0.6 + 0.35 * p : 0.32 + 0.08 * p;
   ctx.beginPath();
-  const a = 0.18;
   for (const c of state._m.buildCells) {
-    if (state._towerAt.has(cKey(c.cx, c.cy))) continue;
-    const x0 = c.cx + 0.1;
-    const y0 = c.cy + 0.1;
-    const x1 = c.cx + 0.9;
-    const y1 = c.cy + 0.9;
-    ctx.moveTo(x0, y0 + a); ctx.lineTo(x0, y0); ctx.lineTo(x0 + a, y0);
-    ctx.moveTo(x1 - a, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + a);
-    ctx.moveTo(x1, y1 - a); ctx.lineTo(x1, y1); ctx.lineTo(x1 - a, y1);
-    ctx.moveTo(x0 + a, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - a);
+    if (occ.has(cKey(c.cx, c.cy))) continue;
+    cellCorners(ctx, c.cx, c.cy, 0.1, 0.18);
   }
   ctx.stroke();
+  ctx.globalAlpha = 1;
+  // miesto pod myšou (voľné alebo s vežou) a miesto s otvorenou ponukou
+  const marks = [];
+  const h = view.hover;
+  if (h && !view.preview) {
+    const free = state._m.buildCells.some((c) => c.cx === h.cx && c.cy === h.cy) && !occ.has(cKey(h.cx, h.cy));
+    if (free || occ.has(cKey(h.cx, h.cy))) marks.push([h.cx, h.cy, free ? 0.85 : 0.55]);
+  }
+  const m = view.menu;
+  if (m && m.kind === 'build') marks.push([m.cx, m.cy, 1]);
+  for (const [cx, cy, k] of marks) {
+    ctx.globalAlpha = 0.14 * k;
+    ctx.fillStyle = col;
+    roundRect(ctx, cx + 0.06, cy + 0.06, 0.88, 0.88, 0.12);
+    ctx.fill();
+    ctx.globalAlpha = k;
+    ctx.strokeStyle = m && m.kind === 'build' && m.cx === cx && m.cy === cy ? '#ffffff' : col;
+    ctx.lineWidth = Math.max(2.5 * px, 0.05);
+    ctx.beginPath();
+    cellCorners(ctx, cx, cy, 0.04, 0.26);
+    ctx.stroke();
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -705,6 +735,9 @@ function rangeCircle(ctx, x, y, r, col, px, t, dashed) {
 }
 
 function drawRanges(ctx, state, view, t, px) {
+  // dosah po vylepšení (myš nad „Vylepšiť“)
+  const rn = view.rangeNext;
+  if (rn) rangeCircle(ctx, rn.cx + 0.5, rn.cy + 0.5, rn.r, '#ffffff', px, t, true);
   for (const tw of state.towers) {
     if (tw.id !== view.selectedTower || !tw._s) continue;
     const col = TOWER_LIGHT[tw.type];
@@ -1590,7 +1623,7 @@ function drawAimFrame(ctx, view, t, px) {
 
 function drawPreview(ctx, state, view, t, px) {
   const p = view.preview;
-  const type = view.buildType;
+  const type = p.type;
   if (!type) return;
   const x = p.cx + 0.5;
   const y = p.cy + 0.5;

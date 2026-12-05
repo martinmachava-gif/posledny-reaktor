@@ -90,7 +90,25 @@ export const T = {
   // stavba a veža
   build: 'Postaviť',
   cancel: 'Zrušiť',
-  pickCell: 'Ťukni na svietiace stavebné miesto.',
+  // kruhová ponuka pri mieste
+  ringPick: 'Vyber vežu',
+  keyWave: 'Enter alebo medzerník',
+  tapAgainBuild: 'Ťukni znova – postaví sa',
+  maxShort: 'Max',
+  refund: 'Vrátiť',
+  targetShort: { first: 'Prvý', last: 'Posl.', strongest: 'Najsil.', closest: 'Najbl.' },
+  statDamageShort: 'Pošk.',
+  statStrengthShort: 'Sila',
+  upgradeTo: (l, d0, d1, r0, r1) => `▲ Úroveň ${l}: pošk. ${d0} → ${d1}, dosah ${r0} → ${r1}`,
+  upgradeAmp: (l, p) => `▲ Úroveň ${l}: zrýchlenie +${p} %`,
+  targetHint: (a, b) => `Cieľ: ${a} → ${b}`,
+  sellHint: (v) => `Predať za +${v} (potvrdíš ešte raz)`,
+  refundHint: (v) => `Vrátiť za plnú cenu +${v} (potvrdíš ešte raz)`,
+  confirmSell: (v) => `Ešte raz = predať za +${v}`,
+  confirmRefund: (v) => `Ešte raz = vrátiť za +${v}`,
+  refundLeft: (s) => `Vrátiť za plnú cenu ešte ${s} s`,
+  refunded: (v) => `Veža vrátená · +${v} kreditov`,
+  sold: (v) => `Veža predaná · +${v} kreditov`,
   noCredits: 'Málo kreditov',
   upgrade: 'Vylepšiť',
   maxLevel: 'Max. úroveň',
@@ -102,10 +120,7 @@ export const T = {
   onPlatform: 'Plošina: +25 % dosah',
   onOre: (cr) => `Ložisko: +${cr} kreditov po každej vlne`,
 
-  statDamage: 'Poškodenie',
   statRange: 'Dosah',
-  statInterval: 'Interval',
-  statStrength: 'Sila reakcie',
   statRate: 'Zrýchlenie',
   sec: (v) => `${v} s`,
   cells: (v) => `${v} b.`,
@@ -216,7 +231,7 @@ export const T = {
   ],
 
   tips: {
-    build: 'Ťukni na vežu dole a potom na svietiace miesto pri trase. Stavba sa potvrdzuje tlačidlom.',
+    build: 'Ťukni na svietiace miesto pri trase a pri ňom vyber vežu. Myšou stačí jedno kliknutie, na dotyku ťukni na vežu dvakrát.',
     start: 'Keď budeš pripravený, spusti prvú vlnu. Ďalšie prídu samy na odpočet.',
     strike: 'Zásah je nabitý! Ťukni naň a potom na hlúčik strojov na mape.',
     callEarly: 'Mapa je prázdna? Privolaj ďalšiu vlnu skôr a získaš kredity navyše.',
@@ -277,14 +292,25 @@ export const T = {
     `Hviezdičky: 3 ★ pri integrite aspoň ${GAME.stars3}, 2 ★ pri aspoň ${GAME.stars2}, 1 ★ za výhru.`,
   ],
   helpControlsText: [
+    'Stavba: ťukni (klikni) na svietiace miesto pri trase – priamo pri ňom sa ukáže ponuka veží. Myšou prejdenie ' +
+      'nad vežu ukáže dosah a jedno kliknutie ju postaví. Na dotyku prvé ťuknutie vežu vyberie (dosah, ✓), ' +
+      'druhé ťuknutie na tú istú vežu ju postaví.',
+    'Veža: ťukni na ňu – pri nej sa ukáže Vylepšiť, Cieľ a Predať. Predaj potvrdíš druhým ťuknutím na to isté ' +
+      `tlačidlo. Do ${GAME.refundTime} s po postavení môžeš vežu Vrátiť za plnú cenu (ak nebola vylepšená).`,
+    'Viac veží rovnakého druhu: vyber kartu veže v paneli a ťukaj na miesta. Myšou kliknutie hneď postaví, ' +
+      'na dotyku ťukni na to isté miesto ešte raz alebo na ✓. Zrušíš opätovným ťuknutím na kartu.',
+    'Ťuknutie mimo, Esc alebo pravé tlačidlo myši ponuku zavrie. Ťuknutie na iné miesto ju presunie.',
     'Mapa: posun jedným prstom (myšou), priblíženie dvoma prstami alebo kolieskom.',
-    'Klávesy: 1–7 veže, Q a W zásahy, medzerník spustenie / privolanie vlny, P pauza, + a − rýchlosť, Esc zrušenie.',
+    'Klávesy: 1–7 veže (pri otvorenej ponuke hneď postavia), U vylepšiť, T cieľ, X predať alebo vrátiť (stlačiť ' +
+      'dvakrát), Q a W zásahy, Enter alebo medzerník spustenie / privolanie vlny, P pauza, R rýchlosť (×1 → ×2 → ×3; ' +
+      'aj + a − na numerickej klávesnici), Esc zrušenie.',
     'Stavať, vylepšovať a predávať sa dá kedykoľvek, aj počas vlny a v pauze.',
   ],
   levelsHelp: (l2, l3, f) =>
     `Úroveň 2: ${Math.round(l2.costFactor * 100)} % základnej ceny, poškodenie ×${f(l2.damage)}, dosah +${f(l2.range)}, ` +
     `sila reakcie ${f(l2.strength)}. Úroveň 3: ${Math.round(l3.costFactor * 100)} % základnej ceny, poškodenie ×${f(l3.damage)}, ` +
-    `dosah +${f(l3.range)}, sila reakcie ${f(l3.strength)}. Predaj vráti 70 % všetkého, čo veža stála.`,
+    `dosah +${f(l3.range)}, sila reakcie ${f(l3.strength)}. Predaj vráti 70 % všetkého, čo veža stála; ` +
+    `do ${GAME.refundTime} s po postavení (bez vylepšenia) vrátiš vežu za plnú cenu.`,
   colTower: 'Veža',
   colEnergy: 'Energia',
   colCost: 'Cena',

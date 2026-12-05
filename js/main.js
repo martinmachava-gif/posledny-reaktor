@@ -3,14 +3,14 @@
 
 import { DT } from './data/config.js';
 import { T } from './data/texts.js';
-import { TOWER_ORDER } from './data/towers.js';
+import { TOWER_ORDER, TARGETING } from './data/towers.js';
 import { STRIKE_ORDER } from './data/strikes.js';
 import { LEVELS, levelIndex } from './data/levels.js';
 import {
-  createGame, applyAction, step, canBuildAt, towerAt, isOver, levelOf, strikeReady,
+  createGame, applyAction, step, canBuildAt, towerAt, towerById, isOver, levelOf, strikeReady,
 } from './sim/game.js';
 import { MAP_W, MAP_H } from './sim/map.js';
-import { towerCost } from './sim/modifiers.js';
+import { towerCost, upgradeCost, towerRange, canRefund } from './sim/modifiers.js';
 import {
   defaultStorage, saveGame, loadGame, savedGameInfo, clearGame, loadProfile, saveProfile, recordResult,
 } from './save.js';
@@ -18,14 +18,18 @@ import {
   createRenderer, resizeRenderer, draw, handleEvent, mapBounds, invalidateMapCache, trackPerf,
 } from './render/renderer.js';
 import {
-  screenToWorld, panBy, zoomAt, animateTo, clampCamera, fitRectIn, ensureVisible,
+  screenToWorld, panBy, zoomAt, animateTo, clampCamera, fitRectIn,
 } from './render/camera.js';
-import { focusRect, visibleArea, MAP_FIT_PAD, mapFitRect } from './ui/focus.js';
+import { visibleArea, MAP_FIT_PAD, mapFitRect } from './ui/focus.js';
 import { clearEffects } from './render/effects.js';
 import { createHud } from './ui/hud.js';
 import { attachInput, lockPage } from './ui/input.js';
+import { createRingMenu } from './ui/ringmenu.js';
 
 const MAX_STEPS_PER_FRAME = 12;
+const ARM_MS = 3500; // ako dlho čaká Predať/Vrátiť na potvrdenie
+const CONFIRM_MIN_MS = 300; // druhé ťuknutie skôr je dvojklik, nie potvrdenie
+const AFTER_RING_MS = 400; // kliknutie na mapu hneď po tlačidle ponuky je dvojklik – ignoruje sa
 
 const storage = defaultStorage();
 const canvas = document.getElementById('game');
@@ -98,49 +102,105 @@ const app = {
   },
 
   // ------------------------------------------------ stavba a veže
+  // Kruhová ponuka pri mieste (view.menu): { kind: 'build', cx, cy, sel, hover, via } alebo
+  // { kind: 'tower', id, arm, armAt, hover, via }. Opakovaná stavba: view.buildType (karta v paneli),
+  // na dotyku view.pending = miesto s náhľadom a ✓ (druhé ťuknutie postaví).
+
+  // Karta v paneli alebo klávesa 1–7 bez otvorenej ponuky: vyberie typ na opakovanú stavbu (znova = zrušiť)
   selectTowerType(type) {
     const s = app.state;
     if (!s || isOver(s) || !levelOf(s).towers.includes(type)) return;
     const v = app.view;
-    v.selectedTower = null;
+    v.menu = null;
     v.aim = null;
-    v.preview = null;
+    v.pending = null;
     v.buildType = v.buildType === type ? null : type;
     if (v.buildType && s.credits < towerCost(s, type)) hud.toast(T.noCredits);
-    if (v.buildType) tipDone('build', false);
   },
 
-  confirmBuild() {
+  openBuildMenu(cx, cy, via) {
     const v = app.view;
-    if (!v.buildType || !v.preview) return;
-    const r = act({ type: 'build', tower: v.buildType, cx: v.preview.cx, cy: v.preview.cy });
-    if (r.ok) {
-      v.preview = null;
-      tipDone('build', true);
-      if (app.state.credits < towerCost(app.state, v.buildType)) v.buildType = null;
+    v.menu = { kind: 'build', cx, cy, sel: null, hover: null, via };
+  },
+
+  // Opakovaná stavba (vybraná karta) ostáva – po zavretí ponuky veže sa dá stavať ďalej
+  openTowerMenu(id, via) {
+    const v = app.view;
+    v.pending = null;
+    v.menu = { kind: 'tower', id, arm: null, armAt: 0, armRefund: false, hover: null, via };
+  },
+
+  // Myš nad tlačidlom ponuky (náhľad dosahu, štítok); leave = kľúč, ktorý myš opustila
+  ringHover(key, leave) {
+    const m = app.view.menu;
+    if (!m) return;
+    if (key === null && m.hover !== leave) return;
+    m.hover = key;
+  },
+
+  // Ťuknutie / kliknutie na tlačidlo ponuky (pointer = 'mouse' | 'touch' | 'key')
+  ringAction(key, pointer) {
+    const s = app.state;
+    const v = app.view;
+    if (!s || isOver(s)) return;
+    if (pointer !== 'key') app.ringAt = performance.now();
+    if (key === 'ok') {
+      if (v.buildType && v.pending) buildAt(v.buildType, v.pending.cx, v.pending.cy, true);
+      return;
+    }
+    const m = v.menu;
+    if (!m) return;
+    if (m.kind === 'build') {
+      const cost = towerCost(s, key);
+      if (s.credits < cost) {
+        hud.toast(T.noCredits);
+        m.sel = null;
+        return;
+      }
+      // myš a klávesa stavajú hneď, dotyk až druhým ťuknutím na tú istú vežu
+      if (pointer !== 'touch' || m.sel === key) buildAt(key, m.cx, m.cy, false);
+      else m.sel = key;
+      return;
+    }
+    const t = towerById(s, m.id);
+    if (!t) return;
+    if (key === 'up') {
+      m.arm = null;
+      const uc = upgradeCost(s, t);
+      if (uc === null) return;
+      if (s.credits < uc) {
+        hud.toast(T.noCredits);
+        return;
+      }
+      act({ type: 'upgrade', id: t.id });
+    } else if (key === 'target') {
+      m.arm = null;
+      if (t.type === 'amp') return;
+      act({ type: 'target', id: t.id, mode: TARGETING[(TARGETING.indexOf(t.targeting) + 1) % TARGETING.length] });
+    } else if (key === 'sell') {
+      // predaj aj vrátenie sa potvrdzujú druhým ťuknutím (kliknutím, stlačením X) na to isté tlačidlo
+      if (m.arm !== 'sell') {
+        m.arm = 'sell';
+        m.armAt = performance.now();
+        m.armRefund = canRefund(s, t);
+        return;
+      }
+      // dvojklik nie je potvrdenie
+      if (pointer !== 'key' && performance.now() - m.armAt < CONFIRM_MIN_MS) return;
+      const r = act({ type: 'sell', id: t.id });
+      if (r.ok) {
+        v.menu = null;
+        hud.toast(r.refund ? T.refunded(r.value) : T.sold(r.value));
+      }
     }
   },
 
   cancel() {
     const v = app.view;
     v.buildType = null;
-    v.preview = null;
-    v.selectedTower = null;
+    v.pending = null;
+    v.menu = null;
     v.aim = null;
-  },
-
-  upgradeSelected() {
-    if (app.view.selectedTower !== null) act({ type: 'upgrade', id: app.view.selectedTower });
-  },
-
-  sellSelected() {
-    if (app.view.selectedTower === null) return;
-    const r = act({ type: 'sell', id: app.view.selectedTower });
-    if (r.ok) app.view.selectedTower = null;
-  },
-
-  setTargeting(id, mode) {
-    act({ type: 'target', id, mode });
   },
 
   // ------------------------------------------------ zásahy
@@ -160,10 +220,10 @@ const app = {
       hud.toast(`${T.strikes[kind].name}: ${T.strikeCharging.toLowerCase()}`);
       return;
     }
-    // mierenie ruší stavbu aj výber veže, aby ťuknutie na mapu znamenalo len jedno
+    // mierenie ruší stavbu aj ponuku, aby ťuknutie na mapu znamenalo len jedno
     v.buildType = null;
-    v.preview = null;
-    v.selectedTower = null;
+    v.pending = null;
+    v.menu = null;
     v.aim = kind;
     tipDone('strike', true);
   },
@@ -189,8 +249,10 @@ const app = {
     app.modalPaused = false;
   },
 
-  cycleSpeed(dir = 1) {
-    app.speed = dir > 0 ? (app.speed % 3) + 1 : Math.max(1, app.speed - 1);
+  // dir 0 = dokola ×1 → ×2 → ×3 → ×1 (tlačidlo, klávesa R); +1/−1 = numerická klávesnica (bez pretočenia)
+  cycleSpeed(dir = 0) {
+    if (dir === 0) app.speed = (app.speed % 3) + 1;
+    else app.speed = dir > 0 ? Math.min(3, app.speed + 1) : Math.max(1, app.speed - 1);
   },
 
   centerCamera() {
@@ -223,11 +285,80 @@ const app = {
   },
 };
 
+// Odvodené polia (preview, selectedTower, rangeNext) sa prepočítajú každú snímku v syncView()
 function emptyView() {
-  return { buildType: null, preview: null, selectedTower: null, aim: null };
+  return {
+    buildType: null, preview: null, selectedTower: null, aim: null,
+    menu: null, pending: null, hover: null, rangeNext: null,
+  };
 }
 
 const hud = createHud(app);
+const ring = createRingMenu(app, document.getElementById('stage'), renderer.cam);
+
+// Postaví vežu; pri opakovanej stavbe ostane typ vybraný, kým sú kredity
+function buildAt(type, cx, cy, repeat) {
+  const s = app.state;
+  const v = app.view;
+  const r = act({ type: 'build', tower: type, cx, cy });
+  if (!r.ok) {
+    if (s.credits < towerCost(s, type)) hud.toast(T.noCredits);
+    return false;
+  }
+  tipDone('build', true);
+  v.menu = null;
+  v.pending = null;
+  if (repeat && s.credits < towerCost(s, type)) v.buildType = null;
+  return true;
+}
+
+function cellInfo(s, cx, cy) {
+  return s._m.buildCells.find((c) => c.cx === cx && c.cy === cy) || null;
+}
+
+// Náhľad stavby, vybraná veža a dosah po vylepšení podľa ponuky a myši
+function syncView() {
+  const s = app.state;
+  const v = app.view;
+  const m = v.menu;
+  if (m && m.kind === 'build' && !canBuildAt(s, m.cx, m.cy)) v.menu = null;
+  if (m && m.kind === 'tower' && !towerById(s, m.id)) v.menu = null;
+  // potvrdenie predaja vyprší
+  // potvrdenie predaja vyprší; potvrdené „Vrátiť“ sa po uplynutí poistky nesmie zmeniť na predaj za 70 %
+  if (v.menu && v.menu.arm) {
+    const t = towerById(s, v.menu.id);
+    if (performance.now() - v.menu.armAt > ARM_MS || !t || (v.menu.armRefund && !canRefund(s, t))) v.menu.arm = null;
+  }
+  if (v.pending && (!v.buildType || !canBuildAt(s, v.pending.cx, v.pending.cy))) v.pending = null;
+  const mm = v.menu;
+  v.selectedTower = mm && mm.kind === 'tower' ? mm.id : null;
+  v.rangeNext = null;
+  if (mm && mm.kind === 'tower' && mm.hover === 'up') {
+    const t = towerById(s, mm.id);
+    if (t && upgradeCost(s, t) !== null) {
+      const c = cellInfo(s, t.cx, t.cy);
+      v.rangeNext = { cx: t.cx, cy: t.cy, type: t.type, r: towerRange(s, t.type, !!(c && c.platform), t.level + 1) };
+    }
+  }
+  let p = null;
+  if (mm && mm.kind === 'build' && (mm.hover || mm.sel)) p = { cx: mm.cx, cy: mm.cy, type: mm.hover || mm.sel, armed: !!mm.sel };
+  else if (v.buildType && v.pending) p = { cx: v.pending.cx, cy: v.pending.cy, type: v.buildType, armed: true };
+  else if (v.buildType && !mm && v.hover && canBuildAt(s, v.hover.cx, v.hover.cy)) {
+    p = { cx: v.hover.cx, cy: v.hover.cy, type: v.buildType, armed: false };
+  }
+  if (p) {
+    const c = cellInfo(s, p.cx, p.cy);
+    p.platform = !!(c && c.platform);
+    p.ore = !!(c && c.ore);
+    p.ok = s.credits >= towerCost(s, p.type);
+  }
+  v.preview = p;
+  // kurzor ukazuje, na čo sa dá kliknúť
+  let cur = 'default';
+  if (v.aim) cur = 'crosshair';
+  else if (v.hover && (canBuildAt(s, v.hover.cx, v.hover.cy) || towerAt(s, v.hover.cx, v.hover.cy))) cur = 'pointer';
+  if (canvas.style.cursor !== cur) canvas.style.cursor = cur;
+}
 
 function act(a) {
   const s = app.state;
@@ -263,8 +394,6 @@ function startWith(state, paused) {
   // úvodný pohľad sa nastaví v slučke, až keď má plátno skutočnú veľkosť a panely sú vykreslené
   app.needFit = true;
   app.autoFit = true;
-  app.focusSig = '';
-  app.focusBack = null;
   draw(renderer, state, app.view, 1, 0);
   persist();
   pickTip();
@@ -297,7 +426,8 @@ function pickTip() {
 // ------------------------------------------------ kamera a viditeľná plocha (bez panelov)
 
 // Plocha pre celú mapu je celé plátno. Rada hore mapu len dočasne prekryje – mapa sa kvôli nej nesmie
-// zmenšovať ani posúvať (hráč by ťukol vedľa). Spodné panely (karta veže) sa riešia posunom kamery.
+// zmenšovať ani posúvať (hráč by ťukol vedľa). Stavba a veža majú ponuku priamo pri mieste, takže sa
+// kvôli nim mapa tiež neposúva.
 function fitArea() {
   const cam = renderer.cam;
   return visibleArea(cam.w, cam.h, null);
@@ -308,52 +438,17 @@ function fitSig() {
   return Math.round(cam.w) + 'x' + Math.round(cam.h);
 }
 
-function currentArea() {
-  const cam = renderer.cam;
-  return visibleArea(cam.w, cam.h, hud.occlusion());
-}
-
 function fitMap() {
   const cam = renderer.cam;
   const area = fitArea();
   const b = mapFitRect(mapBounds(), area);
   const f = fitRectIn(cam, b.minX, b.minY, b.maxX, b.maxY, area, MAP_FIT_PAD);
   app.fitSize = fitSig();
-  app.focusBack = null;
   cam.anim = null;
   cam.x = f.x;
   cam.y = f.y;
   cam.zoom = f.zoom;
   clampCamera(cam);
-}
-
-// Keď sa otvorí panel alebo zmení výber, posuň kameru len vtedy, ak to, čoho sa panel týka, nie je vidno.
-function updateFocus() {
-  const cam = renderer.cam;
-  const area = currentArea();
-  const f = focusRect(app.state, app.view);
-  const sig = (f ? f.key : '-') + '|' + Math.round(area.y0) + '|' + Math.round(area.y1) + '|' + Math.round(cam.w);
-  if (sig === app.focusSig) return;
-  app.focusSig = sig;
-  if (!f) {
-    // panel sa zavrel: kamera sa vráti tam, kde bola pred automatickým posunom (mapa neostane odsunutá)
-    if (app.focusBack) {
-      animateTo(cam, app.focusBack, 0.3);
-      app.focusBack = null;
-    }
-    return;
-  }
-  // dosah veže trčiaci mimo mapy netreba ukazovať – kvôli nemu sa mapa neposúva
-  const mb = mapBounds();
-  const minX = Math.max(f.minX, mb.minX);
-  const minY = Math.max(f.minY, mb.minY);
-  const maxX = Math.min(f.maxX, mb.maxX);
-  const maxY = Math.min(f.maxY, mb.maxY);
-  const target = ensureVisible(cam, minX, minY, maxX, maxY, area, 10);
-  if (target) {
-    if (!app.focusBack) app.focusBack = { x: cam.x, y: cam.y, zoom: cam.zoom };
-    animateTo(cam, target, 0.35);
-  }
 }
 
 // ------------------------------------------------ udalosti zo simulácie
@@ -400,15 +495,19 @@ function finishGame() {
 
 // ------------------------------------------------ vstup
 
-function onTap(x, y) {
+function cellAt(x, y) {
+  screenToWorld(renderer.cam, x, y, tmp);
+  return { wx: tmp[0], wy: tmp[1], cx: Math.floor(tmp[0]), cy: Math.floor(tmp[1]) };
+}
+
+function onTap(x, y, pointer) {
   const s = app.state;
   if (!s || app.screen !== 'game' || app.modalClose) return;
-  screenToWorld(renderer.cam, x, y, tmp);
-  const wx = tmp[0];
-  const wy = tmp[1];
-  const cx = Math.floor(wx);
-  const cy = Math.floor(wy);
+  // druhé kliknutie dvojkliku na tlačidlo ponuky (ponuka sa už zavrela) nesmie otvoriť niečo na mape
+  if (performance.now() - (app.ringAt || 0) < AFTER_RING_MS) return;
+  const { wx, wy, cx, cy } = cellAt(x, y);
   const v = app.view;
+  if (pointer !== 'mouse') v.hover = null;
   if (v.aim) {
     // ťuknutie mimo mapy mierenie nezruší ani nevystrelí
     if (wx < 0 || wy < 0 || wx > MAP_W || wy > MAP_H) return;
@@ -416,31 +515,51 @@ function onTap(x, y) {
     if (r.ok) v.aim = null;
     return;
   }
+  if (isOver(s)) return;
+  const free = canBuildAt(s, cx, cy);
+  const t = towerAt(s, cx, cy);
+  // opakovaná stavba (vybraná karta): myš stavia hneď, dotyk druhým ťuknutím na to isté miesto (alebo ✓)
   if (v.buildType) {
-    if (canBuildAt(s, cx, cy)) {
-      const cell = s._m.buildCells.find((c) => c.cx === cx && c.cy === cy);
-      v.preview = {
-        cx, cy, platform: !!(cell && cell.platform), ore: !!(cell && cell.ore),
-        ok: s.credits >= towerCost(s, v.buildType),
-      };
-      return;
-    }
-    const t = towerAt(s, cx, cy);
-    if (t) {
-      v.buildType = null;
-      v.preview = null;
-      v.selectedTower = t.id;
-      return;
-    }
-    v.preview = null;
+    const m0 = v.menu;
+    v.menu = null;
+    if (m0 && m0.kind === 'tower' && t && t.id === m0.id) return; // ťuknutie na tú istú vežu ponuku zavrie
+    if (free) {
+      if (pointer === 'mouse' || (v.pending && v.pending.cx === cx && v.pending.cy === cy)) {
+        buildAt(v.buildType, cx, cy, true);
+      } else v.pending = { cx, cy };
+    } else if (t) app.openTowerMenu(t.id, pointer);
+    else v.pending = null;
     return;
   }
-  const t = towerAt(s, cx, cy);
-  v.selectedTower = t ? t.id : null;
+  const m = v.menu;
+  // ťuknutie na to isté miesto ponuku zavrie, na iné ju presunie, mimo ju zavrie
+  if (m && m.kind === 'build' && m.cx === cx && m.cy === cy) v.menu = null;
+  else if (m && m.kind === 'tower' && t && t.id === m.id) v.menu = null;
+  else if (free) app.openBuildMenu(cx, cy, pointer);
+  else if (t) app.openTowerMenu(t.id, pointer);
+  else v.menu = null;
+}
+
+function inGame() {
+  return app.screen === 'game' && !app.modalClose && !!app.state;
 }
 
 attachInput(canvas, {
   onTap,
+  inGame,
+  onHover(x, y) {
+    if (!app.state || app.screen !== 'game') return;
+    if (x === null) {
+      app.view.hover = null;
+      return;
+    }
+    const c = cellAt(x, y);
+    const h = app.view.hover;
+    if (!h || h.cx !== c.cx || h.cy !== c.cy) app.view.hover = { cx: c.cx, cy: c.cy };
+  },
+  onCancel() {
+    if (app.screen === 'game' && !app.modalClose) app.cancel();
+  },
   onPan(dx, dy) {
     if (!app.state) return;
     panBy(renderer.cam, dx, dy);
@@ -452,11 +571,21 @@ attachInput(canvas, {
     app.autoFit = false;
   },
   onDigit(n) {
-    if (app.screen !== 'game' || app.modalClose || !app.state) return false;
+    if (!inGame()) return false;
     const types = TOWER_ORDER.filter((t) => levelOf(app.state).towers.includes(t));
     const type = types[n - 1];
     if (!type) return false;
-    app.selectTowerType(type);
+    // pri otvorenej ponuke miesta veža hneď vznikne, inak sa vyberie typ na opakovanú stavbu
+    if (app.view.menu && app.view.menu.kind === 'build') app.ringAction(type, 'key');
+    else app.selectTowerType(type);
+    return true;
+  },
+  // U vylepšiť, T cieľ, X predať/vrátiť (dvakrát) – pre vežu s otvorenou ponukou
+  onTowerKey(key) {
+    if (!inGame()) return false;
+    const m = app.view.menu;
+    if (!m || m.kind !== 'tower') return false;
+    app.ringAction(key, 'key');
     return true;
   },
   onStrikeKey(i) {
@@ -467,8 +596,9 @@ attachInput(canvas, {
     return true;
   },
   onSpace() {
-    if (app.screen !== 'game' || app.modalClose || !app.state) return;
+    if (!inGame()) return false;
     app.callWave();
+    return true;
   },
   onPause() {
     if (app.screen !== 'game' || app.modalClose) return;
@@ -502,6 +632,7 @@ function watchDpr() {
   const on = () => {
     onResize();
     hud.repaintIcons();
+    ring.repaintIcons();
     watchDpr();
   };
   if (mq.addEventListener) mq.addEventListener('change', on, { once: true });
@@ -544,13 +675,7 @@ function frame(now) {
         app.acc = 0;
       }
       processEvents();
-      // vybraná veža mohla zmiznúť
-      if (app.view.selectedTower !== null && !s.towers.some((t) => t.id === app.view.selectedTower)) {
-        app.view.selectedTower = null;
-      }
-      if (app.view.preview && app.view.buildType) {
-        app.view.preview.ok = s.credits >= towerCost(s, app.view.buildType) && canBuildAt(s, app.view.preview.cx, app.view.preview.cy);
-      }
+      syncView();
       hud.update(dt);
       resizeRenderer(renderer);
       // zmena plochy (zloženie vlny na dva riadky, otočenie, rada hore zmizla): ak hráč mapou nehýbal, znova ju roztiahni
@@ -560,10 +685,9 @@ function frame(now) {
       if (app.needFit && renderer.cam.w > 80 && renderer.cam.h > 80) {
         app.needFit = false;
         fitMap();
-      } else if (!app.needFit && app.screen === 'game') {
-        updateFocus();
       }
       draw(renderer, s, app.view, Math.min(1, app.acc / DT), dt);
+      ring.update();
     } catch (err) {
       console.error(err);
     }
