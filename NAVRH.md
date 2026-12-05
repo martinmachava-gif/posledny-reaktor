@@ -524,8 +524,9 @@ denná výzva, hudba s melódiou, inštalácia na plochu telefónu (PWA), ďalš
 ## 14. Zvuk
 
 Hra bola doteraz úplne tichá. Zvuk má dať streľbe a výbuchom váhu a hráčovi povedať, čo sa deje, aj keď sa práve
-pozerá inde (únik, nabitý zásah, príchod vlny). Zvukové súbory sa nepoužívajú – **všetko sa skladá v prehliadači
-cez Web Audio** (oscilátory, šum, filtre, obálky).
+pozerá inde (únik, nabitý zásah, príchod vlny). Signály, rozhranie a hukot sa skladajú v prehliadači cez Web Audio
+(oscilátory, šum, filtre, obálky). **Streľba veží, výbuchy a zničenie strojov používajú nahrané zvuky** – skladané
+verzie zneli umelo a lacno (pripomienka hráča, 5. 12. 2026), pozri „Nahrané zvuky (verzia 2)“ nižšie.
 
 **Zásady**
 - Zvuk sa spustí až po prvom ťuknutí hráča (pravidlo prehliadačov). Pri pauze a skrytej záložke stíchne.
@@ -568,3 +569,44 @@ cez Web Audio** (oscilátory, šum, filtre, obálky).
 - Keď prehliadač Web Audio nemá alebo ho zablokuje, hra beží ďalej potichu a bez chýb.
 - Overenie bez uší: každý zvuk sa dá vyrenderovať mimo reproduktorov (`OfflineAudioContext`) a skontrolovať, že
   nie je tichý, neskresľuje (špička pod 1,0) a trvá toľko, koľko má.
+
+**Nahrané zvuky (verzia 2)**
+
+Zdroj: balík **Kenney – Sci-Fi Sounds 1.0** (70 nahrávok, licencia CC0, opengameart.org/content/sci-fi-sounds).
+Celý balík leží len lokálne v `tools/kandidati/ogg/` (git ho ignoruje). Do hry ide len výber, prevedený do **MP3**
+(mono, 44,1 kHz, 96 kb/s – OGG na iPhone nemusí hrať) v priečinku `zvuky/`, spolu do ~300 kB.
+
+- Tabuľka nahraných zvukov je na jednom mieste (`js/audio/samples.js`): súbor, hlasitosť, základná výška, najdlhšie
+  trvanie. Výmena nahrávky = zmena jedného riadka a nové spustenie prípravy (`node tools/zvuky-priprava.mjs`),
+  ktorá z originálov vystrihne úsek, pridá dobeh a uloží MP3.
+- Nahrávky idú tou istou cestou ako skladané zvuky: vrstvy A/B/C, limity, kompresor, posun do strán, náhodná zmena
+  výšky. Hlasitosť každej je nastavená tak, aby mix ostal vyvážený ako doteraz.
+- **Záloha:** kým sa nahrávka nenačíta alebo keď sa načítať nedá (bez siete, chyba súboru), zahrá sa pôvodný
+  skladaný zvuk. Hra kvôli zvuku nikdy nečaká a nikdy nespadne.
+- Súbory sa sťahujú hneď po otvorení stránky (malé, na pozadí) a dekódujú po prvom ťuknutí hráča.
+- Plameň a kryo lúč sú slučky z dlhých rovnomerných nahrávok; spoj slučky sa pri načítaní prelína, aby nelupol.
+- Zničenie stroja je jedna nahrávka prehraná rôznou rýchlosťou: malý stroj vyššie a kratšie, veľký hlbšie a dlhšie.
+
+| Zvuk hry | Nahrávka (predvolená) | Úprava | Náhradné možnosti na vypočutie |
+|---|---|---|---|
+| Guľomet | laserSmall_000 | najviac 0,16 s | laserSmall_003, laserSmall_002, laserSmall_004, impactMetal_004, impactMetal_002, laserLarge_003 |
+| Oblúková cievka | laserSmall_001 | najviac 0,22 s | laserSmall_002, laserRetro_003, laserRetro_002, laserRetro_004, forceField_002 |
+| Mínomet – výstrel | laserSmall_004 | najviac 0,30 s | impactMetal_001, impactMetal_003, lowFrequency_explosion_001, laserLarge_001, doorClose_000 |
+| Kyselina – dopad | slime_000 | najviac 0,40 s | doorOpen_000, doorClose_002, slime_001 (úsek), impactMetal_000 |
+| Raketomet – výstrel | thrusterFire_004 (úsek 0,4 s s nábehom a dobehom) | – | thrusterFire_000 (úsek), doorOpen_001, laserLarge_002, laserLarge_004 |
+| Raketa – výbuch | explosionCrunch_001 | najviac 0,7 s | explosionCrunch_000, explosionCrunch_002, explosionCrunch_003, lowFrequency_explosion_001 |
+| Zničenie stroja | explosionCrunch_000 | rýchlosť 1,5 (roj) až 0,85 (materská loď), 0,22–0,5 s | explosionCrunch_002, impactMetal_003, impactMetal_000, lowFrequency_explosion_001 |
+| Zničenie bossa | explosionCrunch_004 | celé (2 s) | explosionCrunch_003, lowFrequency_explosion_000, explosionCrunch_001 |
+| Termo úder – dopad | explosionCrunch_003 | celé (1,5 s) | explosionCrunch_004, lowFrequency_explosion_000, explosionCrunch_001 |
+| Kryo impulz – dopad | forceField_000 | rýchlosť 1,3 | forceField_002, doorClose_001, lowFrequency_explosion_001, laserLarge_003 |
+| Reakcia Výbuch | explosionCrunch_002 | najviac 0,6 s | explosionCrunch_000, lowFrequency_explosion_001, impactMetal_003 |
+| Plameňomet (slučka) | thrusterFire_001 (úsek 3 s) | – | thrusterFire_003, thrusterFire_000, thrusterFire_002, thrusterFire_004 |
+| Kryo lúč (slučka) | spaceEngineSmall_001 (úsek 3 s) | rýchlosť 1,5 | spaceEngineSmall_003, engineCircular_004, engineCircular_003, computerNoise_002 |
+
+Nahrávky „laserRetro“ znejú ako stará hra, preto nie sú predvolené nikde. Ostatné zvuky (signály vĺn, únik, poplach,
+reakcie okrem Výbuchu, štít, pancier, boss – príchod, rozhranie, koniec levelu, hukot) ostávajú skladané.
+
+**Vývojová stránka** (`tools/zvuky.html`) dostane časť „Nahrané zvuky – výber“: pri každom riadku tabuľky tlačidlo
+pre predvolenú nahrávku a pre každú náhradnú možnosť (prehraté s rovnakou úpravou ako v hre), pri vežiach aj „dávka“
+(séria výstrelov v tempe veže). Náhradné možnosti sa čítajú z `tools/kandidati/`, takže fungujú len lokálne; na
+GitHube stránka ukáže len predvolené. Výber nahrávok robí hráč podľa ucha – návrhár ani programátor zvuk nepočujú.

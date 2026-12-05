@@ -7,6 +7,7 @@ import { starsFor } from '../sim/modifiers.js';
 import { strikeReady } from '../sim/game.js';
 import { cueForEvent, createWatcher } from './cues.js';
 import { createMixer } from './mixer.js';
+import { createSampleBank } from './samples.js';
 import {
   loadAudioSettings, saveAudioSettings, VOLUME_GAIN, nextVolume,
 } from './settings.js';
@@ -26,6 +27,9 @@ export function createAudio(storage) {
   const watcher = createWatcher();
   const out = [];
   const listeners = new Set();
+  // Nahrané zvuky: sťahujú sa hneď (na pozadí), dekódujú až po vzniku kontextu. Kým nie sú, hrá skladaný zvuk.
+  const bank = createSampleBank();
+  if (doc && !broken) safe(() => bank.preload());
 
   function safe(fn) {
     try {
@@ -41,10 +45,11 @@ export function createAudio(storage) {
     if (ctx) return true;
     try {
       ctx = new AC({ latencyHint: 'interactive' });
-      mixer = createMixer(ctx, { mapW: MAP_W, volume: VOLUME_GAIN[settings.volume] });
+      mixer = createMixer(ctx, { mapW: MAP_W, volume: VOLUME_GAIN[settings.volume], samples: bank });
       mixer.setSfx(settings.sfx);
       mixer.setHum(settings.hum);
       if (ctx.addEventListener) ctx.addEventListener('statechange', notify);
+      if (doc) safe(() => bank.decode(ctx));
     } catch {
       ctx = null;
       mixer = null;
@@ -201,6 +206,7 @@ export function createAudio(storage) {
     get state() { return ctx ? ctx.state : 'none'; },
     get context() { return ctx; },
     get mixer() { return mixer; },
+    get samples() { return bank; },
     toggleMute() { change({ muted: !settings.muted }); },
     toggleSfx() { change({ sfx: !settings.sfx }); },
     toggleHum() { change({ hum: !settings.hum }); },

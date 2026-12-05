@@ -1,10 +1,14 @@
 // Mix: vrstvy A/B/C → efekty zap/vyp → kompresor → hlasitosť → výstup; hukot ide mimo kompresora.
 // Funguje s AudioContext aj OfflineAudioContext – čas sa odovzdáva (`when`), takže sa dá celý boj
 // vyrenderovať mimo reproduktorov a zmerať (tools/zvuky.html).
+//
+// Nahrané zvuky (opts.samples = zásobník zo samples.js): ak je nahrávka pripravená, hrá ona, inak skladaný
+// recept. Ide tou istou cestou (hlas → posun → vrstva → kompresor) a platia pre ňu tie isté limity.
 
 import { createLimiter } from './limiter.js';
 import { CUES } from './cues.js';
 import { RECIPES, LOOP_RECIPES, createVoice } from './synth.js';
+import { playShape } from './samples.js';
 
 // Hlasitosť vrstiev: správy pre hráča vždy zreteľné, textúra tichá
 export const LAYER_GAIN = { A: 1, B: 0.75, C: 0.42 };
@@ -13,10 +17,35 @@ export const PAN_MAX = 0.55;
 // Náhodná zmena výšky ±
 export const PITCH_SPREAD = 0.045;
 
+// Prehrá nahrávku `smp` ({ buffer, spec }) do hlasu `b`; vráti trvanie v skutočnom čase.
+// Pri strihu „najviac X s“ krátky dobeh, nie tvrdý koniec.
+export function playSample(b, t, smp, p) {
+  const sh = playShape(smp.spec, smp.buffer.duration, p);
+  const src = b.sample(smp.buffer, t, sh.rate);
+  const v = smp.spec.gain === undefined ? 1 : smp.spec.gain;
+  const g = b.gain(v);
+  g.gain.setValueAtTime(v, t);
+  if (sh.fade > 0) {
+    g.gain.setValueAtTime(v, t + sh.dur - sh.fade);
+    g.gain.linearRampToValueAtTime(0, t + sh.dur);
+  }
+  b.to(src, g, b.out);
+  return sh.dur;
+}
+
 export function createMixer(ctx, opts = {}) {
   const dest = opts.destination || ctx.destination;
   const mapW = opts.mapW || 10;
   const limiter = createLimiter(opts.limits);
+  const samples = opts.samples || null;
+  const sampleFor = (id) => {
+    if (!samples) return null;
+    try {
+      return samples.get(id) || null;
+    } catch {
+      return null;
+    }
+  };
 
   const master = ctx.createGain();
   master.gain.value = opts.volume === undefined ? 0.6 : opts.volume;
@@ -76,9 +105,10 @@ export function createMixer(ctx, opts = {}) {
     } else vg.connect(layers[c.layer]);
     const b = createVoice(ctx, vg);
     const params = Object.assign({ rate: 1 + (Math.random() * 2 - 1) * PITCH_SPREAD }, p || {});
+    const smp = sampleFor(id);
     let dur;
     try {
-      dur = recipe(b, when, params);
+      dur = smp ? playSample(b, when, smp, params) : recipe(b, when, params);
     } catch (err) {
       try { vg.disconnect(); } catch { /* nič */ }
       throw err;
@@ -98,6 +128,7 @@ export function createMixer(ctx, opts = {}) {
   }
 
   // ---------------------------------------------------------------- trvalé zvuky
+  // Plameň a kryo lúč z nahrávky (bezšvová slučka), inak skladané; poplach a hukot vždy skladané.
   const loops = {};
   function loop(name, when) {
     let l = loops[name];
@@ -106,15 +137,31 @@ export function createMixer(ctx, opts = {}) {
     g.gain.value = 0;
     g.connect(name === 'hum' ? humBus : layers[name === 'alarm' ? 'A' : 'C']);
     const b = createVoice(ctx, g);
-    const full = LOOP_RECIPES[name](b, when);
-    l = { g, b, full, level: 0, param: undefined };
+    const smp = sampleFor(name);
+    let full;
+    if (smp && smp.spec.loop) {
+      b.sample(smp.buffer, when, smp.spec.rate || 1, true).connect(g);
+      full = smp.spec.gain === undefined ? 1 : smp.spec.gain;
+    } else full = LOOP_RECIPES[name](b, when);
+    l = { g, b, full, level: 0, param: undefined, sampled: !!(smp && smp.spec.loop), offAt: -1e9 };
     loops[name] = l;
     return l;
+  }
+
+  // Skladaná slučka, ku ktorej sa medzitým pripravila nahrávka: vymení sa, keď je už dosť dlho ticho
+  function swapIfReady(name, l, when) {
+    if (l.sampled || l.level > 0 || when - l.offAt < 0.8) return false;
+    const smp = sampleFor(name);
+    if (!smp || !smp.spec.loop) return false;
+    l.b.finish(when + 0.01, [l.g]);
+    delete loops[name];
+    return true;
   }
 
   // Nastaví úroveň trvalého zvuku (0 = ticho). Slučka vznikne pri prvej nenulovej úrovni.
   function setLoop(name, level, when = ctx.currentTime, param) {
     if (!LOOP_RECIPES[name]) return;
+    if (loops[name] && swapIfReady(name, loops[name], when) && !(level > 0)) return;
     if (!loops[name] && !(level > 0)) return;
     const l = loop(name, when);
     // parameter (rozladenie hukotu) len pri zmene – inak by sa každú snímku pridávala udalosť do časovej osi
@@ -126,6 +173,7 @@ export function createMixer(ctx, opts = {}) {
     if (Math.abs(v - l.level) < 0.01) return;
     // nábeh rýchly, dobeh pomalší (bez lupnutia)
     l.g.gain.setTargetAtTime(v * l.full, when, v > l.level ? 0.04 : 0.12);
+    if (v === 0) l.offAt = when;
     l.level = v;
   }
 
@@ -148,6 +196,7 @@ export function createMixer(ctx, opts = {}) {
       l.g.gain.cancelScheduledValues(when);
       l.g.gain.setTargetAtTime(0, when, 0.01);
       l.level = 0;
+      l.offAt = when;
     }
   }
 

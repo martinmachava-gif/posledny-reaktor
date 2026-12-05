@@ -1,6 +1,8 @@
 // Recepty zvukov (kapitola 14) – všetko sa skladá v prehliadači cez Web Audio: oscilátory, šum, filtre, obálky.
-// Žiadne zvukové súbory. Recept dostane stavebnicu hlasu `b`, čas začiatku `t` a parametre `p`
-// (p.rate = malá náhodná zmena výšky) a vráti trvanie v sekundách. Po dohraní sa všetky uzly odpoja.
+// Bez zvukových súborov. Streľba veží, výbuchy a zničenie strojov majú v hre nahrávky (samples.js) – ich
+// recepty tu ostávajú ako záloha, kým sa nahrávka nenačíta alebo keď sa načítať nedá.
+// Recept dostane stavebnicu hlasu `b`, čas začiatku `t` a parametre `p` (p.rate = malá náhodná zmena výšky)
+// a vráti trvanie v sekundách. Po dohraní sa všetky uzly odpoja.
 //
 // Zásady: šum cez filter s rýchlou obálkou na výstrely a výbuchy, klesajúca sínusovka na údery, FM a píla
 // s rýchlym tremolom na výboje, filtrovaný šum na plameň. Každá obálka má nábeh aspoň 1–2 ms a končí
@@ -43,6 +45,17 @@ export function createVoice(ctx, out) {
       s.loop = true;
       s.playbackRate.value = rate;
       s.start(t, Math.random() * 1.5);
+      nodes.push(s);
+      srcs.push(s);
+      return s;
+    },
+    // Nahraný zvuk (js/audio/samples.js): prehrá buffer od začiatku danou rýchlosťou
+    sample(buffer, t, rate = 1, loop = false) {
+      const s = ctx.createBufferSource();
+      s.buffer = buffer;
+      s.loop = loop;
+      s.playbackRate.value = rate;
+      s.start(t);
       nodes.push(s);
       srcs.push(s);
       return s;

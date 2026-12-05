@@ -16,7 +16,7 @@
   button.main { background: #146079; border-color: #78f0ff; }
   select { background: #12223a; color: #e8f6ff; border: 1px solid #2c4a6e; border-radius: 8px; padding: 8px; font: inherit; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
-  .snd { display: flex; align-items: center; gap: 8px; background: #0b1626; border: 1px solid #1c3150; border-radius: 8px; padding: 6px 8px; }
+  .snd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #0b1626; border: 1px solid #1c3150; border-radius: 8px; padding: 6px 8px; }
   .snd button { min-width: 40px; padding: 6px 10px; }
   .snd .n { display: flex; flex-direction: column; }
   .snd .id { font-size: 11px; color: #6f86a0; font-family: ui-monospace, monospace; }
@@ -27,6 +27,15 @@
   th:first-child, td:first-child { text-align: left; }
   td.bad { color: #ff6b81; font-weight: 700; }
   td.ok { color: #7be84a; }
+  button.small { min-height: 32px; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
+  .snd button.small { min-width: 0; }
+  button.synth { background: #2a1f3a; border-color: #5a4a7e; }
+  .pick { background: #0b1626; border: 1px solid #1c3150; border-radius: 8px; padding: 8px; margin-bottom: 6px; }
+  .pick .ph { margin-bottom: 6px; }
+  .pick .id { font-size: 12px; color: #6f86a0; font-family: ui-monospace, monospace; }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opt { display: inline-flex; gap: 2px; }
+  .opt button { font-family: ui-monospace, monospace; font-size: 13px; }
   pre { background: #0b1626; border: 1px solid #1c3150; border-radius: 8px; padding: 10px; white-space: pre-wrap; font-size: 13px; }
 </style>
 </head>
@@ -40,9 +49,22 @@ limity v <code>js/audio/limiter.js</code>, mix v <code>js/audio/mixer.js</code>.
   <button id="all">Prehrať všetky za sebou</button>
   <button id="stop">Stop</button>
 </div>
+<h2>Nahrané zvuky – výber</h2>
+<p>Streľba veží, výbuchy a zničenie strojov majú v hre nahrávky (tabuľka v <code>js/audio/samples.js</code>, súbory v
+<code>zvuky/</code>, príprava <code>node tools/zvuky-priprava.mjs</code>). Pri každom zvuku je predvolená nahrávka,
+pôvodný skladaný zvuk a náhradné možnosti. Výber napíš ako „guľomet: laserSmall_003“.</p>
+<p id="smpnote"></p>
+<div id="samples"></div>
+<h2>Nahrané zvuky – meranie</h2>
+<p>Hlasitosť nahrávky v hre voči pôvodnému skladanému zvuku (najhlasnejších 50 ms, slučky RMS; cieľ ±2 dB),
+odporúčané zosilnenie, oneskorenie začiatku (prvá vzorka nad 10 % špičky) a spoj slučiek.</p>
+<div class="bar"><button class="main" id="cal">Zmerať nahrávky</button></div>
+<div id="caltable"></div>
+<h2>Všetky zvuky hry</h2>
+<p>▶ hrá zvuk tak ako v hre (pri nahraných zvukoch nahrávku); „pôvodný skladaný“ hrá recept zo synth.js.</p>
 <div id="list"></div>
 <h2>Overenie bez reproduktorov (OfflineAudioContext)</h2>
-<p>Každý zvuk sa vyrenderuje samostatne (bez kompresora): trvanie podľa receptu, počuteľná dĺžka (do −60 dB), špička,
+<p>Skladané recepty (pri nahraných zvukoch záloha). Každý zvuk sa vyrenderuje samostatne (bez kompresora): trvanie podľa receptu, počuteľná dĺžka (do −60 dB), špička,
 RMS, začiatok (najväčšia hodnota v prvých 0,25 ms ako % špičky) a koniec (zvyšok na konci ako % špičky).</p>
 <div class="bar"><button class="main" id="check">Overiť všetky zvuky</button></div>
 <div id="table"></div>

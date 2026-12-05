@@ -1,0 +1,26 @@
+Nahrané zvuky hry Posledný reaktor
+
+Zdroj: Kenney – Sci-Fi Sounds 1.0 (www.kenney.nl)
+https://www.kenney.nl/assets/sci-fi-sounds
+https://opengameart.org/content/sci-fi-sounds
+
+Licencia: Creative Commons Zero, CC0 1.0 (voľné dielo, uvedenie autora nie je povinné)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Súbory sú upravené (mono, výrez, nábeh a dobeh, normalizácia, MP3 96 kb/s) skriptom tools/zvuky-priprava.mjs
+podľa tabuľky v js/audio/samples.js.
+
+Použité nahrávky:
+  laserSmall_000.mp3 – Guľomet
+  laserSmall_001.mp3 – Oblúková cievka
+  laserSmall_004.mp3 – Mínomet – výstrel
+  slime_000.mp3 – Kyselina – dopad
+  thrusterFire_004.mp3 – Raketomet – výstrel
+  explosionCrunch_001.mp3 – Raketa – výbuch
+  explosionCrunch_000.mp3 – Zničenie stroja
+  explosionCrunch_004.mp3 – Zničenie bossa
+  explosionCrunch_003.mp3 – Termo úder – dopad
+  forceField_000.mp3 – Kryo impulz – dopad
+  explosionCrunch_002.mp3 – Reakcia Výbuch
+  thrusterFire_001.mp3 – Plameňomet (slučka)
+  spaceEngineSmall_001.mp3 – Kryo lúč (slučka)
