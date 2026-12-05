@@ -151,6 +151,12 @@ export function attachInput(canvas, handlers) {
     } else if (code === 'KeyP' || (!code && (k === 'p' || k === 'P'))) {
       e.preventDefault();
       handlers.onPause();
+    } else if (code === 'KeyM' || (!code && (k === 'm' || k === 'M'))) {
+      // M = vypnúť / zapnúť všetok zvuk (funguje na každej obrazovke)
+      if (!e.repeat && handlers.onMute) {
+        e.preventDefault();
+        handlers.onMute();
+      }
     } else if (k === '+' || k === '=' || e.code === 'NumpadAdd') {
       e.preventDefault();
       handlers.onSpeed(1);

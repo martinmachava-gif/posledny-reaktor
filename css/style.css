@@ -185,6 +185,8 @@ button {
   #strikebar { flex-direction: column; }
 }
 
+/* Reproduktor v lište len na počítači s myšou (na mobile je lišta plná – zvuk je v menu) */
+#topbar .btn.desk-only { display: none; }
 /* Značky kláves v bočnom paneli len na počítači s myšou, na mobile (ani na šírku) nie.
    Id zvyšuje váhu – základné pravidlá ich skrývajú a sú v súbore nižšie. */
 @media (orientation: landscape) and (min-width: 700px) and (hover: hover) and (pointer: fine) {
@@ -192,7 +194,13 @@ button {
   #strikebar .strike .key { display: inline-flex; }
   #wavebar .wbtn .key { display: inline-block; }
   #topbar .btn.icon .key { display: block; }
+  #topbar .btn.desk-only { display: inline-flex; }
 }
+.i-sound { display: inline-flex; line-height: 0; }
+.i-sound .x { display: none; }
+.i-sound.off .w { display: none; }
+.i-sound.off .x { display: inline; }
+.i-sound.off { color: var(--muted); }
 #topbar .btn { position: relative; }
 #topbar .btn .key { display: none; position: absolute; top: 1px; right: 3px; font-size: 9px; font-weight: 600; color: var(--muted); }
 
@@ -256,6 +264,14 @@ button {
 .btn.on { border-color: var(--accent); color: var(--accent); }
 
 .i-pause { width: 13px; height: 15px; display: inline-block; border-left: 4px solid currentColor; border-right: 4px solid currentColor; }
+/* Nastavenie zvuku v menu: 2 × 2 tlačidlá (názov + hodnota) */
+.sound-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sound-opts .muted { grid-column: 1 / -1; margin: 0; }
+.screen-box .btn.sopt { min-height: 52px; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 4px 6px; white-space: normal; }
+.sopt .sopt-l { font-size: 12px; color: var(--muted); font-weight: 600; }
+.sopt .sopt-v { font-size: 15px; }
+.sopt.on .sopt-v { color: var(--accent); }
+.sopt.dim { opacity: 0.55; }
 .i-play { width: 13px; height: 15px; display: inline-block; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 
 @media (max-width: 420px) {

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Posledný reaktor – zvuky (vývoj)</title>
+<style>
+  body { background: #05080f; color: #d8e6f5; font: 15px/1.4 system-ui, sans-serif; margin: 0; padding: 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 22px 0 8px; color: #4fe3ff; }
+  p { margin: 4px 0 10px; color: #9fb3c8; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  button { background: #12223a; color: #e8f6ff; border: 1px solid #2c4a6e; border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; min-height: 40px; }
+  button:hover { border-color: #4fe3ff; }
+  button.main { background: #146079; border-color: #78f0ff; }
+  select { background: #12223a; color: #e8f6ff; border: 1px solid #2c4a6e; border-radius: 8px; padding: 8px; font: inherit; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+  .snd { display: flex; align-items: center; gap: 8px; background: #0b1626; border: 1px solid #1c3150; border-radius: 8px; padding: 6px 8px; }
+  .snd button { min-width: 40px; padding: 6px 10px; }
+  .snd .n { display: flex; flex-direction: column; }
+  .snd .id { font-size: 11px; color: #6f86a0; font-family: ui-monospace, monospace; }
+  .lay { font-size: 11px; font-weight: 700; border-radius: 4px; padding: 0 4px; margin-left: auto; }
+  .lay.A { background: #5a1f2c; } .lay.B { background: #3a3414; } .lay.C { background: #173a2a; } .lay.L { background: #24305a; }
+  table { border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th, td { padding: 4px 8px; border-bottom: 1px solid #1c3150; text-align: right; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  td.bad { color: #ff6b81; font-weight: 700; }
+  td.ok { color: #7be84a; }
+  pre { background: #0b1626; border: 1px solid #1c3150; border-radius: 8px; padding: 10px; white-space: pre-wrap; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Posledný reaktor – zvuky</h1>
+<p>Vývojová stránka: vypočutie a ladenie zvukov hry. Hra sama ju nepoužíva. Recepty sú v <code>js/audio/synth.js</code>,
+limity v <code>js/audio/limiter.js</code>, mix v <code>js/audio/mixer.js</code>.</p>
+<div class="bar">
+  <label>Hlasitosť <select id="vol"><option value="quiet">tichá</option><option value="medium" selected>stredná</option><option value="loud">hlasná</option></select></label>
+  <label>Posun <select id="pan"><option value="">stred</option><option value="0">vľavo</option><option value="10">vpravo</option></select></label>
+  <button id="all">Prehrať všetky za sebou</button>
+  <button id="stop">Stop</button>
+</div>
+<div id="list"></div>
+<h2>Overenie bez reproduktorov (OfflineAudioContext)</h2>
+<p>Každý zvuk sa vyrenderuje samostatne (bez kompresora): trvanie podľa receptu, počuteľná dĺžka (do −60 dB), špička,
+RMS, začiatok (najväčšia hodnota v prvých 0,25 ms ako % špičky) a koniec (zvyšok na konci ako % špičky).</p>
+<div class="bar"><button class="main" id="check">Overiť všetky zvuky</button></div>
+<div id="table"></div>
+<h2>Ťažká scéna: neskorá vlna levelu 10</h2>
+<p>Rozumný bot odohrá level 10 po predposlednú vlnu, potom sa 30 s skutočného času pri rýchlosti ×3 (a pre
+porovnanie ×1) prehrá celý mix hry do OfflineAudioContext pri hlasnej hlasitosti: počty hlasov v čase,
+špička po kompresore.</p>
+<div class="bar"><button class="main" id="mix">Spustiť test mixu</button><button id="mixplay" disabled>Vypočuť vyrenderovaný boj</button></div>
+<pre id="mixout">–</pre>
+<script type="module" src="zvuky.js"></script>
+</body>
+</html>

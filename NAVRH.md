@@ -519,4 +519,52 @@ Simulácia sa nemení – grafika len číta jej stav a udalosti.
 ## 13. Neskôr (neprogramuje sa teraz)
 
 Prototypy a špecializácie veží, velitelia, výskum za hviezdičky, nekonečný režim na prejdených mapách,
-denná výzva, zvuky, inštalácia na plochu telefónu (PWA), ďalšie levely.
+denná výzva, hudba s melódiou, inštalácia na plochu telefónu (PWA), ďalšie levely.
+
+## 14. Zvuk
+
+Hra bola doteraz úplne tichá. Zvuk má dať streľbe a výbuchom váhu a hráčovi povedať, čo sa deje, aj keď sa práve
+pozerá inde (únik, nabitý zásah, príchod vlny). Zvukové súbory sa nepoužívajú – **všetko sa skladá v prehliadači
+cez Web Audio** (oscilátory, šum, filtre, obálky).
+
+**Zásady**
+- Zvuk sa spustí až po prvom ťuknutí hráča (pravidlo prehliadačov). Pri pauze a skrytej záložke stíchne.
+- Tri vrstvy podľa dôležitosti:
+  - **A – správy pre hráča** (vždy zreteľné): únik do reaktora, príchod bossa, dopad orbitálneho zásahu, reakcia,
+    začiatok vlny, nabitý zásah, výhra a prehra.
+  - **B – udalosti boja:** výbuchy, raketa, mínomet, zničenie stroja.
+  - **C – textúra:** výstrely guľometu, plameň, kryo lúč, blesky cievky, klikanie v rozhraní. Tiché.
+- **Nikdy to nesmie byť hluk.** Rovnaký zvuk sa nespustí častejšie než raz za ~50 ms, naraz hrá najviac ~20 hlasov,
+  pri mnohých vežiach sa vrstva C stíši. Limity platia v skutočnom čase, takže pri rýchlosti ×3 nie je zvukov
+  trojnásobok. Na výstupe je kompresor proti skresleniu. Každý zvuk má malú náhodnú zmenu výšky, aby neznel
+  strojovo, a je jemne posunutý doľava či doprava podľa miesta na mape.
+
+**Zvuky**
+- Veže: guľomet (krátke suché ťuknutie), plameňomet (šum ohňa, kým strieľa), kryo žiarič (vysoký ľadový tón, kým
+  strieľa), oblúková cievka (praskavý výboj), kyselinový mínomet (duté „tup“ pri výstrele, čľapnutie pri dopade),
+  raketomet (svišť a výbuch), zosilňovač (bez zvuku).
+- Stroje: zničenie (puknutie, väčší stroj hlbšie a dlhšie), zásah do štítu (cinknutie), opadnutie panciera,
+  príchod bossa (hlboký roh), zničenie bossa (veľký výbuch s dozvukom).
+- Reakcie – každá má vlastný krátky znak: Tepelný šok (prasknutie a syčanie pary), Výbuch (úder), Plazma
+  (stúpajúci elektrický svišť), Supravodič (rýchla séria výbojov), Krehkosť (rozbité sklo), Korózia (škvrčanie).
+- Orbitálne zásahy: Termo úder (krátke nabitie a mohutný dopad), Kryo impulz (ľadový náraz s doznievaním).
+  Nabitie zásahu oznámi jemný tón.
+- Reaktor: únik = poplašný úder (silnejší pri väčšej škode); pri integrite 3 a menej tichý pulzujúci poplach.
+- Vlny: začiatok vlny (krátky signál), posledné 3 sekundy odpočtu (tiché tiknutia), koniec vlny (príjemný tón).
+- Rozhranie: otvorenie ponuky, postavenie veže, vylepšenie, predaj, vrátenie, „nedá sa“ (málo kreditov).
+- Koniec levelu: výhra – krátka fanfára a cinknutie za každú hviezdičku; prehra – klesajúci tón.
+- **Hukot reaktora** (podklad): veľmi tichý hlboký hukot bez melódie, ktorý sa s klesajúcou integritou rozlaďuje.
+  Dá sa vypnúť zvlášť.
+
+**Nastavenie**
+- V menu (≡): Efekty zap/vyp, Hukot zap/vyp, Hlasitosť (tichá / stredná / hlasná). Na počítači klávesa **M** vypne
+  a zapne všetok zvuk a v hornej lište je tlačidlo reproduktora; na mobile je nastavenie len v menu.
+- Nastavenie sa pamätá (vlastný kľúč v `localStorage`, profil hráča sa nemení). Predvolene sú efekty aj hukot
+  zapnuté, hlasitosť stredná.
+
+**Technika**
+- Zvuk je vlastný modul (`js/audio/`), oddelený od simulácie aj kreslenia. Počúva tie isté udalosti simulácie ako
+  efekty grafiky; simulácia sa kvôli zvuku nemení. Trvalé zvuky (plameň, kryo lúč, poplach) sa riadia stavom hry.
+- Keď prehliadač Web Audio nemá alebo ho zablokuje, hra beží ďalej potichu a bez chýb.
+- Overenie bez uší: každý zvuk sa dá vyrenderovať mimo reproduktorov (`OfflineAudioContext`) a skontrolovať, že
+  nie je tichý, neskresľuje (špička pod 1,0) a trvá toľko, koľko má.

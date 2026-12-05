@@ -25,6 +25,7 @@ import { clearEffects } from './render/effects.js';
 import { createHud } from './ui/hud.js';
 import { attachInput, lockPage } from './ui/input.js';
 import { createRingMenu } from './ui/ringmenu.js';
+import { createAudio } from './audio/audio.js';
 
 const MAX_STEPS_PER_FRAME = 12;
 const ARM_MS = 3500; // ako dlho čaká Predať/Vrátiť na potvrdenie
@@ -32,6 +33,8 @@ const CONFIRM_MIN_MS = 300; // druhé ťuknutie skôr je dvojklik, nie potvrdeni
 const AFTER_RING_MS = 400; // kliknutie na mapu hneď po tlačidle ponuky je dvojklik – ignoruje sa
 
 const storage = defaultStorage();
+// zvuk sa odomkne pri prvom ťuknutí / kliknutí / klávese (pravidlo prehliadačov)
+const audio = createAudio(storage);
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const tmp = [0, 0];
@@ -47,6 +50,7 @@ const app = {
   currentTip: null,
   modalClose: null,
   modalPaused: false,
+  audio,
 
   savedInfo() {
     return savedGameInfo(storage);
@@ -115,12 +119,13 @@ const app = {
     v.aim = null;
     v.pending = null;
     v.buildType = v.buildType === type ? null : type;
-    if (v.buildType && s.credits < towerCost(s, type)) hud.toast(T.noCredits);
+    if (v.buildType && s.credits < towerCost(s, type)) deny();
   },
 
   openBuildMenu(cx, cy, via) {
     const v = app.view;
     v.menu = { kind: 'build', cx, cy, sel: null, hover: null, via };
+    audio.ui('uiOpen', cx + 0.5);
   },
 
   // Opakovaná stavba (vybraná karta) ostáva – po zavretí ponuky veže sa dá stavať ďalej
@@ -128,6 +133,8 @@ const app = {
     const v = app.view;
     v.pending = null;
     v.menu = { kind: 'tower', id, arm: null, armAt: 0, armRefund: false, hover: null, via };
+    const t = towerById(app.state, id);
+    audio.ui('uiOpen', t ? t.cx + 0.5 : null);
   },
 
   // Myš nad tlačidlom ponuky (náhľad dosahu, štítok); leave = kľúč, ktorý myš opustila
@@ -153,7 +160,7 @@ const app = {
     if (m.kind === 'build') {
       const cost = towerCost(s, key);
       if (s.credits < cost) {
-        hud.toast(T.noCredits);
+        deny();
         m.sel = null;
         return;
       }
@@ -169,10 +176,10 @@ const app = {
       const uc = upgradeCost(s, t);
       if (uc === null) return;
       if (s.credits < uc) {
-        hud.toast(T.noCredits);
+        deny();
         return;
       }
-      act({ type: 'upgrade', id: t.id });
+      if (act({ type: 'upgrade', id: t.id }).ok) audio.ui('uiUpgrade', t.cx + 0.5);
     } else if (key === 'target') {
       m.arm = null;
       if (t.type === 'amp') return;
@@ -190,6 +197,7 @@ const app = {
       const r = act({ type: 'sell', id: t.id });
       if (r.ok) {
         v.menu = null;
+        audio.ui(r.refund ? 'uiRefund' : 'uiSell', t.cx + 0.5);
         hud.toast(r.refund ? T.refunded(r.value) : T.sold(r.value));
       }
     }
@@ -302,14 +310,21 @@ function buildAt(type, cx, cy, repeat) {
   const v = app.view;
   const r = act({ type: 'build', tower: type, cx, cy });
   if (!r.ok) {
-    if (s.credits < towerCost(s, type)) hud.toast(T.noCredits);
+    if (s.credits < towerCost(s, type)) deny();
     return false;
   }
   tipDone('build', true);
+  audio.ui('uiBuild', cx + 0.5);
   v.menu = null;
   v.pending = null;
   if (repeat && s.credits < towerCost(s, type)) v.buildType = null;
   return true;
+}
+
+// Málo kreditov: oznam a zvuk „nedá sa“
+function deny() {
+  hud.toast(T.noCredits);
+  audio.ui('uiDeny');
 }
 
 function cellInfo(s, cx, cy) {
@@ -460,6 +475,7 @@ function processEvents() {
   for (let i = 0; i < evs.length; i++) {
     const ev = evs[i];
     handleEvent(renderer, ev);
+    audio.onEvent(ev, s);
     if (ev.type === 'waveStart') {
       persist();
       for (const g of map.gates) if (g.open === ev.a && ev.a > 1) hud.toast(T.gateOpened);
@@ -607,6 +623,9 @@ attachInput(canvas, {
   onSpeed(d) {
     if (app.screen === 'game') app.cycleSpeed(d);
   },
+  onMute() {
+    audio.toggleMute();
+  },
   onEscape() {
     if (app.modalClose) {
       app.modalClose();
@@ -659,6 +678,12 @@ function frame(now) {
   trackPerf(renderer, dt);
   const s = app.state;
   if (!s || app.screen === 'levels') hud.update(dt);
+  // trvalé zvuky podľa stavu hry (pauza, okno, iná obrazovka = ticho)
+  try {
+    audio.update(s, app.screen, app.paused, !!app.modalClose);
+  } catch (err) {
+    console.error(err);
+  }
   if (s && app.screen !== 'levels') {
     try {
       if (s.phase === 'run' && !app.paused && app.screen === 'game') {

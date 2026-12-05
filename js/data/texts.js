@@ -264,6 +264,20 @@ export const T = {
   confirmRestart: 'Začať level od začiatku?',
   saveNote: 'Hra sa ukladá pri štarte každej vlny. Po návrate pokračuješ od toho miesta v pauze.',
 
+  // zvuk
+  sound: 'Zvuk',
+  soundAll: 'Všetok zvuk',
+  soundSfx: 'Efekty',
+  soundHum: 'Hukot reaktora',
+  soundVolume: 'Hlasitosť',
+  soundOn: 'zapnutý',
+  soundOff: 'vypnutý',
+  sfxOn: 'zapnuté',
+  sfxOff: 'vypnuté',
+  volumes: { quiet: 'tichá', medium: 'stredná', loud: 'hlasná' },
+  soundMuteKey: 'Zvuk zap./vyp. (M)',
+  soundUnavailable: 'Tento prehliadač zvuk neprehrá – hra beží potichu.',
+
   // pomocník
   helpTowers: 'Veže',
   helpStrikes: 'Orbitálne zásahy',
@@ -303,7 +317,7 @@ export const T = {
     'Mapa: posun jedným prstom (myšou), priblíženie dvoma prstami alebo kolieskom.',
     'Klávesy: 1–7 veže (pri otvorenej ponuke hneď postavia), U vylepšiť, T cieľ, X predať alebo vrátiť (stlačiť ' +
       'dvakrát), Q a W zásahy, Enter alebo medzerník spustenie / privolanie vlny, P pauza, R rýchlosť (×1 → ×2 → ×3; ' +
-      'aj + a − na numerickej klávesnici), Esc zrušenie.',
+      'aj + a − na numerickej klávesnici), M zvuk zap./vyp., Esc zrušenie.',
     'Stavať, vylepšovať a predávať sa dá kedykoľvek, aj počas vlny a v pauze.',
   ],
   levelsHelp: (l2, l3, f) =>

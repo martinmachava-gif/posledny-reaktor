@@ -90,7 +90,25 @@ export function createHud(app) {
   bHelp.setAttribute('aria-label', T.help);
   const bMenu = button('≡', 'icon', () => openMenu());
   bMenu.setAttribute('aria-label', T.menu);
-  topbar.append(stInt, stCr, stWave, el('span', 'spacer'), bSpeed, bPause, bHelp, bMenu);
+  // Reproduktor (len na počítači – na mobile je lišta plná, zvuk sa nastavuje v menu)
+  const bSound = button('', 'icon sound desk-only', () => app.audio.toggleMute());
+  const iSound = el('span', 'i-sound');
+  // reproduktor s vlnami; pri vypnutom zvuku krížik namiesto vĺn (CSS)
+  iSound.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' +
+    '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>' +
+    '<path class="w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+    '<path class="x" d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  bSound.append(iSound, el('span', 'key', 'M'));
+  bSound.title = T.soundMuteKey;
+  function paintSound() {
+    const muted = !app.audio || app.audio.settings.muted || !app.audio.available;
+    iSound.className = 'i-sound' + (muted ? ' off' : '');
+    bSound.setAttribute('aria-label', T.sound + ': ' + (muted ? T.soundOff : T.soundOn));
+    bSound.setAttribute('aria-pressed', muted ? 'false' : 'true');
+  }
+  paintSound();
+  if (app.audio) app.audio.onChange(paintSound);
+  topbar.append(stInt, stCr, stWave, el('span', 'spacer'), bSpeed, bPause, bSound, bHelp, bMenu);
 
   // ---------------------------------------------------------------- karty veží a zásahy (podľa levelu)
   let towerCards = {};
@@ -649,7 +667,46 @@ export function createHud(app) {
       m.close();
       app.toLevels();
     }));
+    m.card.append(soundOptions());
     m.card.append(el('p', 'muted', T.saveNote));
+  }
+
+  // Nastavenie zvuku v menu: všetok zvuk, efekty, hukot, hlasitosť (pamätá sa v localStorage)
+  function soundOptions() {
+    const box = el('div', 'sound-opts');
+    const a = app.audio;
+    if (!a || !a.available) {
+      box.append(el('p', 'muted', T.soundUnavailable));
+      return box;
+    }
+    const opt = (label, act) => {
+      const b = button('', 'sopt', act);
+      const v = el('b', 'sopt-v');
+      b.append(el('span', 'sopt-l', label), v);
+      box.append(b);
+      return { b, v };
+    };
+    const all = opt(T.soundAll, () => a.toggleMute());
+    const sfx = opt(T.soundSfx, () => a.toggleSfx());
+    const hum = opt(T.soundHum, () => a.toggleHum());
+    const vol = opt(T.soundVolume, () => a.cycleVolume());
+    const paint = () => {
+      const st = a.settings;
+      all.v.textContent = st.muted ? T.soundOff : T.soundOn;
+      all.b.classList.toggle('on', !st.muted);
+      sfx.v.textContent = st.sfx ? T.sfxOn : T.sfxOff;
+      sfx.b.classList.toggle('on', st.sfx);
+      hum.v.textContent = st.hum ? T.soundOn : T.soundOff;
+      hum.b.classList.toggle('on', st.hum);
+      vol.v.textContent = T.volumes[st.volume];
+      for (const o of [sfx, hum, vol]) o.b.classList.toggle('dim', st.muted);
+    };
+    paint();
+    const off = a.onChange(() => {
+      if (box.isConnected) paint();
+      else off();
+    });
+    return box;
   }
 
   function openHelp() {
